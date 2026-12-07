@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Export generator="Cache" version="25">
+  <Document name="sco-humidity-guard.ZPM">
+    <Module>
+      <Name>sco-humidity-guard</Name>
+      <Version>0.1.0</Version>
+      <Description>Humidity Guard for InterSystems Supply Chain Orchestrator: a damp-air forecast (Open-Meteo, US NWS, a recorded humid night) becomes an SCO issue per damp window, a BPL issue analysis finds the lots at risk, an Interoperability Workflow task asks the shift lead, and SCO closes the issue. Extends the SCO data model with custom objects through its Data Model API; Embedded Python, IRIS BI dashboard, own dataset.</Description>
+      <Keywords>supply chain orchestrator,sco,humidity,issue management,workflow,bpl,interoperability,embedded python,iris bi,kpi</Keywords>
+      <Author>
+        <Notes>Written by AI coding agents (Claude, Anthropic) at the request of anu-rich</Notes>
+        <License>MIT</License>
+      </Author>
+      <Packaging>module</Packaging>
+      <SourcesRoot>src</SourcesRoot>
+      <Resource Name="HGuard.PKG"/>
+      <UnitTest Name="/tests" Package="HGuard.Test" Phase="test"/>
+      <Invoke Class="HGuard.Setup" Method="Activate" Phase="Activate" When="After">
+        <Arg>${root}</Arg>
+      </Invoke>
+    </Module>
+  </Document>
+</Export>

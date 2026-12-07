@@ -1,0 +1,29 @@
+{
+  "name": "HGuardDampWindowAhead",
+  "label": "Damp window ahead at the site",
+  "description": "Damp air ahead. Outdoor relative humidity at or above 85 percent for 6 hours or more, under way or due within 3 hours.",
+  "type": "DeepSee",
+  "baseObject": "HumidityWindow",
+  "status": "Active",
+  "watchingThreshold": 1,
+  "warningThreshold": 1,
+  "issueKpi": true,
+  "defaultIssueSeverity": 2,
+  "analysisService": "HGuard Humidity Analysis",
+  "deepseeKpiSpec": {
+    "namespace": "SC",
+    "cube": "HGuardDampWindows",
+    "kpiMeasure": "%COUNT",
+    "valueType": "raw",
+    "kpiConditions": [
+      "[Status].[H1].[Status].&[Ahead]"
+    ],
+    "kpiDimensions": [
+      {
+        "name": "site",
+        "label": "Site",
+        "cubeDimension": "[Site].[H1].[Site]"
+      }
+    ]
+  }
+}

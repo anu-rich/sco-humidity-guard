@@ -1,0 +1,4 @@
+set sc=$system.OBJ.Load("/home/irisowner/app/docker/Installer.cls","ck")
+if 'sc write !,"Cannot compile docker/Installer.cls: ",$system.Status.GetErrorText(sc),!
+do ##class(HGuardDocker.Installer).Run("/home/irisowner/app/")
+halt

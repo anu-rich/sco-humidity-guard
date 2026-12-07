@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Export generator="IRIS" version="26">
+<Document name="Humidity Guard-Zones in the next 24 hours.pivot.DFI">
+<pivot xmlns="http://www.intersystems.com/deepsee/library" name="Zones in the next 24 hours" folderName="Humidity Guard" title="Zones in the next 24 hours" description="Average and highest relative humidity and door open share per zone, next 24 hours from the clock" keywords="" owner="" shared="true" public="true" locked="false" resource="" cubeName="HGuardHumidity" caption="" manualMode="true" autoExecute="true" mdx="SELECT {[Measures].[AvgRH],[Measures].[MaxRH],[Measures].[AvgDoorShare]} ON 0, NON EMPTY [Zone].[H1].[Zone].Members ON 1 FROM [HGuardHumidity] WHERE [Horizon].[H1].[Horizon].&amp;[Next24h]" userMDX="SELECT {[Measures].[AvgRH],[Measures].[MaxRH],[Measures].[AvgDoorShare]} ON 0, NON EMPTY [Zone].[H1].[Zone].Members ON 1 FROM [HGuardHumidity] WHERE [Horizon].[H1].[Horizon].&amp;[Next24h]">
+</pivot>
+</Document>
+</Export>

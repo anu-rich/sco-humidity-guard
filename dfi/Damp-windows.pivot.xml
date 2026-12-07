@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Export generator="IRIS" version="26">
+<Document name="Humidity Guard-Damp windows.pivot.DFI">
+<pivot xmlns="http://www.intersystems.com/deepsee/library" name="Damp windows" folderName="Humidity Guard" title="Damp windows" description="Damp windows by status: the issue KPI watches the Ahead ones" keywords="" owner="" shared="true" public="true" locked="false" resource="" cubeName="HGuardDampWindows" caption="" manualMode="true" autoExecute="true" mdx="SELECT {[Measures].[%COUNT],[Measures].[Hours],[Measures].[PeakRH]} ON 0, NON EMPTY [Status].[H1].[Status].Members ON 1 FROM [HGuardDampWindows]" userMDX="SELECT {[Measures].[%COUNT],[Measures].[Hours],[Measures].[PeakRH]} ON 0, NON EMPTY [Status].[H1].[Status].Members ON 1 FROM [HGuardDampWindows]">
+</pivot>
+</Document>
+</Export>

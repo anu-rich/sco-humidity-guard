@@ -1,0 +1,39 @@
+name: live-check
+
+# Manual: start in live mode (real Open-Meteo and NWS forecasts) and show what the application got.
+# Not part of CI on purpose: the weather services can be down, and the application then falls back to
+# the recorded forecast and says so.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  live:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install as the README says, in live mode
+        env:
+          HUMIDITY_MODE: live
+        run: bash .github/scripts/readme-steps.sh install
+
+      - name: What the live poll got
+        run: |
+          python3 - <<'PY'
+          import base64, json, urllib.request
+          def get(path):
+              r = urllib.request.Request('http://localhost:52773' + path)
+              r.add_header('Authorization', 'Basic ' + base64.b64encode(b'superuser:SYS').decode())
+              return json.load(urllib.request.urlopen(r, timeout=120))
+          s = get('/hguard/api/v1/humidity/')
+          print('clock  ', json.dumps(s['clock']))
+          print('outlook', json.dumps(s['outlook']))
+          series = get('/hguard/api/v1/humidity/series')
+          print('outdoor points', len(series['outdoor']), 'NWS points', len(series['compare']), 'zones', sorted(series['zones']))
+          assert s['clock']['mode'] == 'live'
+          assert series['outdoor'], 'no outdoor values'
+          PY

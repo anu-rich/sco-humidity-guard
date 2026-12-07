@@ -1,0 +1,51 @@
+name: ci
+
+# Clean-machine check: on a fresh GitHub-hosted runner, follow README.md literally (clone, build,
+# start), check every URL the README lists, then run the README's test commands.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  install-and-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Tools on the runner
+        run: |
+          docker version --format 'Docker {{.Server.Version}}'
+          docker compose version
+          python3 --version
+
+      - name: Install, exactly as the README says
+        run: bash .github/scripts/readme-steps.sh install
+
+      - name: Every URL in the README answers
+        run: bash .github/scripts/readme-steps.sh urls
+
+      - name: Run the tests, exactly as the README says
+        run: bash .github/scripts/readme-steps.sh test
+
+      - name: Collect container logs
+        if: always()
+        run: bash .github/scripts/collect-logs.sh "$RUNNER_TEMP/logs"
+
+      - name: Upload logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs-${{ github.run_number }}
+          path: ${{ runner.temp }}/logs
+          retention-days: 7

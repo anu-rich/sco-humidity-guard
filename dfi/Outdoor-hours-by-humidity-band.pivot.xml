@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Export generator="IRIS" version="26">
+<Document name="Humidity Guard-Outdoor hours by humidity band.pivot.DFI">
+<pivot xmlns="http://www.intersystems.com/deepsee/library" name="Outdoor hours by humidity band" folderName="Humidity Guard" title="Outdoor hours by humidity band" description="Outdoor hourly values per humidity band and source" keywords="" owner="" shared="true" public="true" locked="false" resource="" cubeName="HGuardHumidity" caption="" manualMode="true" autoExecute="true" mdx="SELECT NON EMPTY [Band].[H1].[Band].Members ON 0, NON EMPTY [Source].[H1].[Source].Members ON 1 FROM [HGuardHumidity] WHERE [Zone].[H1].[Zone].&amp;[Outdoor]" userMDX="SELECT NON EMPTY [Band].[H1].[Band].Members ON 0, NON EMPTY [Source].[H1].[Source].Members ON 1 FROM [HGuardHumidity] WHERE [Zone].[H1].[Zone].&amp;[Outdoor]">
+</pivot>
+</Document>
+</Export>

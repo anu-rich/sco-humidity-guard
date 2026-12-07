@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Export generator="IRIS" version="26">
+<Document name="Humidity Guard-RH by hour and zone.pivot.DFI">
+<pivot xmlns="http://www.intersystems.com/deepsee/library" name="RH by hour and zone" folderName="Humidity Guard" title="RH by hour and zone" description="Average relative humidity per hour, outdoors and in each warehouse zone" keywords="" owner="" shared="true" public="true" locked="false" resource="" cubeName="HGuardHumidity" caption="" manualMode="true" autoExecute="true" mdx="SELECT NON EMPTY [Zone].[H1].[Zone].Members ON 0, NON EMPTY [Hour].[H1].[Hour].Members ON 1 FROM [HGuardHumidity] WHERE [Measures].[AvgRH]" userMDX="SELECT NON EMPTY [Zone].[H1].[Zone].Members ON 0, NON EMPTY [Hour].[H1].[Hour].Members ON 1 FROM [HGuardHumidity] WHERE [Measures].[AvgRH]">
+</pivot>
+</Document>
+</Export>

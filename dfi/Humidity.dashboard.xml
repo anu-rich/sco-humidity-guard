@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Export generator="IRIS" version="26">
+<Document name="Humidity Guard-Humidity.dashboard.DFI">
+<dashboard xmlns="http://www.intersystems.com/deepsee/library" name="Humidity" folderName="Humidity Guard" title="Humidity Guard: CrunchCo Distribution Center, Harrisburg PA. Weather data by Open-Meteo.com (CC BY 4.0)" description="Outdoor humidity (weather data by Open-Meteo.com, https://open-meteo.com/, licence CC BY 4.0, https://creativecommons.org/licenses/by/4.0/; the replay contains modified Copernicus Climate Change Service information 2026), modelled indoor humidity, damp windows and their SCO issues" keywords="" owner="" shared="true" public="true" locked="false" resource="" snapTo="false" snapGrid="false" gridRows="10" gridCols="10" canResize="true" canModify="true" showTitleBar="true">
+<widget name="rhByHour" type="pivot" subtype="lineChart" title="Relative humidity by hour (%), outdoors (Open-Meteo.com, CC BY 4.0) and modelled per zone" dataSource="Humidity Guard/RH by hour and zone.pivot" dataLink="" drillDownDataSource="" top="10" left="10" width="940" height="340" homeRowL="0" homeColL="0" colSpanL="10" rowSpanL="4" maximized="false" showToolbar="true" showSidebar="false">
+</widget>
+<widget name="zones" type="pivot" subtype="pivot" title="Zones, next 24 hours" dataSource="Humidity Guard/Zones in the next 24 hours.pivot" dataLink="" drillDownDataSource="" top="360" left="10" width="460" height="240" homeRowL="4" homeColL="0" colSpanL="5" rowSpanL="3" maximized="false" showToolbar="true" showSidebar="false">
+</widget>
+<widget name="windows" type="pivot" subtype="pivot" title="Damp windows (SCO custom object HumidityWindow)" dataSource="Humidity Guard/Damp windows.pivot" dataLink="" drillDownDataSource="" top="360" left="490" width="460" height="240" homeRowL="4" homeColL="5" colSpanL="5" rowSpanL="3" maximized="false" showToolbar="true" showSidebar="false">
+</widget>
+<widget name="bands" type="pivot" subtype="barChart" title="Outdoor hours by humidity band and source (Open-Meteo.com, CC BY 4.0)" dataSource="Humidity Guard/Outdoor hours by humidity band.pivot" dataLink="" drillDownDataSource="" top="610" left="10" width="940" height="280" homeRowL="7" homeColL="0" colSpanL="10" rowSpanL="3" maximized="false" showToolbar="true" showSidebar="false">
+</widget>
+</dashboard>
+</Document>
+</Export>

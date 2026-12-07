@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Humidity Guard</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Humidity Guard</h1>
+      <p class="sub" id="site">CrunchCo Distribution Center</p>
+    </div>
+    <div class="clock">
+      <span class="badge" id="mode">...</span>
+      <strong id="clock">...</strong>
+      <span class="muted" id="clockutc"></span>
+    </div>
+  </header>
+
+  <main>
+    <section class="replay" id="replaybar" aria-label="Replay controls" hidden>
+      <span class="muted" id="replaytext"></span>
+      <div class="buttons">
+        <button type="button" data-hours="-1">&minus;1 h</button>
+        <button type="button" data-hours="1">+1 h</button>
+        <button type="button" data-hours="3">+3 h</button>
+        <button type="button" data-local="30">Mon 06:00</button>
+        <button type="button" data-local="35">Mon 11:00</button>
+        <button type="button" data-reset="1">Start again</button>
+      </div>
+    </section>
+
+    <div class="grid">
+      <section class="card" aria-labelledby="h-outlook">
+        <h2 id="h-outlook">Outlook</h2>
+        <p class="level" id="level">...</p>
+        <p id="windowtext"></p>
+        <dl class="facts">
+          <dt>Damp hours, next 24 h</dt><dd id="damphours">...</dd>
+          <dt>Source</dt><dd id="source">...</dd>
+        </dl>
+        <p class="note" id="sourcenote" hidden></p>
+        <p class="credit small">Weather data by <a href="https://open-meteo.com/">Open-Meteo.com</a>, licence <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p>
+        <p class="muted small">Rule: a damp window is 6 or more hours in a row with outdoor relative humidity at or above 85 %. High when one is under way or due within 3 hours.</p>
+      </section>
+
+      <section class="card wide" aria-labelledby="h-issue">
+        <h2 id="h-issue">SCO issue</h2>
+        <div id="issue"><p class="muted">No issue yet. SCO's per-minute task opens one when a damp window is due within 3 hours.</p></div>
+      </section>
+    </div>
+
+    <section class="card" aria-labelledby="h-chart">
+      <h2 id="h-chart">Relative humidity, outdoors and in the zones</h2>
+      <div id="chart" class="chart" role="img" aria-label="Relative humidity by hour"></div>
+      <p class="legend" id="legend"></p>
+      <p class="credit small">Weather data by <a href="https://open-meteo.com/">Open-Meteo.com</a>, licence <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.<span class="credit-extra"></span></p>
+      <p class="muted small">Indoor values are not measured: they are modelled from the outdoor humidity and the dock door activity, as an illustration.</p>
+    </section>
+
+    <div class="grid grid-wide-first">
+      <section class="card wide" aria-labelledby="h-lots">
+        <h2 id="h-lots">Lots at risk during the damp window</h2>
+        <table>
+          <thead><tr><th scope="col">Product</th><th scope="col">Lot</th><th scope="col">Zone</th><th scope="col" class="num">Units</th><th scope="col" class="num">Zone peak</th><th scope="col" class="num">Limit</th></tr></thead>
+          <tbody id="lots"><tr><td colspan="6">Loading...</td></tr></tbody>
+        </table>
+      </section>
+      <section class="card" aria-labelledby="h-zones">
+        <h2 id="h-zones">Zones</h2>
+        <table>
+          <thead><tr><th scope="col">Zone</th><th scope="col" class="num">Draft</th><th scope="col" class="num">Lots</th><th scope="col" class="num">Free</th></tr></thead>
+          <tbody id="zones"></tbody>
+        </table>
+      </section>
+    </div>
+
+    <section class="card" aria-labelledby="h-history">
+      <h2 id="h-history">Recent humidity issues</h2>
+      <table>
+        <thead><tr><th scope="col">Opened (server time)</th><th scope="col">Damp window</th><th scope="col">Status</th><th scope="col">Resolution</th><th scope="col" class="num">Severity</th><th scope="col" class="num">Urgency</th></tr></thead>
+        <tbody id="history"></tbody>
+      </table>
+    </section>
+
+    <section class="card" aria-labelledby="h-links">
+      <h2 id="h-links">Look inside SCO</h2>
+      <ul class="links">
+        <li><a href="/api/SC/scdata/v1/humiditywindows">Damp windows</a> and <a href="/api/SC/scdata/v1/humidityreadings?pageSize=50">readings</a> (SCO Data API, custom objects)</li>
+        <li><a href="/api/SC/scdata/v1/issues?triggerObjectId=HGuardDampWindowAhead">Issues of the KPI</a> (SCO Data API)</li>
+        <li><a href="/api/SC/scbi/v1/kpi/values/HGuardDampHoursAhead">KPI damp hours ahead</a> and <a href="/api/SC/scbi/v1/kpi/definitions/HGuardDampWindowAhead">the issue KPI</a> (SCO Analytics API)</li>
+        <li><a href="/csp/sc/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=Humidity%20Guard/Humidity.dashboard">IRIS BI dashboard</a></li>
+        <li><a href="/csp/sc/EnsPortal.WFWorklist.zen">Workflow inbox</a> and <a href="/csp/sc/EnsPortal.ProductionConfig.zen">production</a> (Management Portal)</li>
+        <li><a href="../api/v1/humidity">This page's data</a> (REST API)</li>
+      </ul>
+    </section>
+  </main>
+  <footer class="small muted">Weather data by <a href="https://open-meteo.com/">Open-Meteo.com</a>, licence <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Second source in fixture and live modes: US National Weather Service (api.weather.gov), public domain.</footer>
+  <p id="error" class="error" role="alert" hidden></p>
+  <script src="app.js"></script>
+</body>
+</html>

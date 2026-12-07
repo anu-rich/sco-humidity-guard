@@ -1,0 +1,29 @@
+{
+  "name": "HGuardDampHoursAhead",
+  "label": "Damp hours in the next 24 hours",
+  "description": "Forecast hours in the next 24 hours with outdoor relative humidity at or above 85 percent.",
+  "type": "DeepSee",
+  "baseObject": "HumidityReading",
+  "status": "Active",
+  "watchingThreshold": 3,
+  "warningThreshold": 6,
+  "issueKpi": false,
+  "deepseeKpiSpec": {
+    "namespace": "SC",
+    "cube": "HGuardHumidity",
+    "kpiMeasure": "%COUNT",
+    "valueType": "raw",
+    "kpiConditions": [
+      "[Kind].[H1].[Kind].&[forecast]",
+      "[Band].[H1].[Band].&[85plus]",
+      "[Horizon].[H1].[Horizon].&[Next24h]"
+    ],
+    "kpiDimensions": [
+      {
+        "name": "site",
+        "label": "Site",
+        "cubeDimension": "[Site].[H1].[Site]"
+      }
+    ]
+  }
+}

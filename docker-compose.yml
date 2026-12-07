@@ -1,0 +1,53 @@
+# Humidity Guard: InterSystems Supply Chain Orchestrator Community Edition with the
+# CrunchCo contest dataset and this application, behind the InterSystems Web Gateway.
+#
+#   docker compose up -d --build --wait     build, start, and wait until ready
+#   docker compose down                     stop and remove (the next start is fresh)
+#
+# Settings (environment variables or a .env file next to this file):
+#   AS_OF_DATE        the date every "today" calculation uses: YYYY-MM-DD or "today" (default 2026-12-11)
+#   HUMIDITY_MODE     replay (default: a real humid, rainy night, recorded), fixture (a recorded forecast) or live
+#   WEB_PORT          host port of the web server (default 52773)
+#   SUPERSERVER_PORT  host port of the IRIS superserver, for JDBC/ODBC tools (default 1972)
+
+services:
+  sco:
+    build: .
+    image: hguard-sco:latest
+    hostname: sco
+    # Passed to the image's entrypoint (iris-main): run the start hook once IRIS is up.
+    command: ["--after", "/home/irisowner/app/docker/after-start.sh"]
+    environment:
+      AS_OF_DATE: ${AS_OF_DATE:-2026-12-11}
+      HUMIDITY_MODE: ${HUMIDITY_MODE:-replay}
+    ports:
+      - "${SUPERSERVER_PORT:-1972}:1972"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      # Healthy once the start hook has finished and IRIS is running.
+      test: ["CMD-SHELL", "test -f /tmp/hguard-ready && iris qlist IRIS | grep -q running"]
+      interval: 5s
+      timeout: 10s
+      retries: 6
+      start_period: 300s
+
+  webgateway:
+    build: docker/webgateway
+    image: hguard-webgateway:latest
+    hostname: webgateway
+    init: true
+    depends_on:
+      - sco
+    ports:
+      - "${WEB_PORT:-52773}:80"
+    environment:
+      ISC_DATA_DIRECTORY: /webgateway-shared/durable
+      ISC_CSP_CONF_FILE: /webgateway-shared/CSP.conf
+      ISC_CSP_INI_FILE: /webgateway-shared/CSP.ini
+    healthcheck:
+      test: ["CMD", "/webGatewayHealth.sh"]
+      interval: 5s
+      timeout: 10s
+      retries: 6
+      start_period: 120s

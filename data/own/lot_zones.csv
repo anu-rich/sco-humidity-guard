@@ -1,0 +1,121 @@
+uid,productId,quantity,expirationDate,storageZone,rule
+179458b8-4e8d-4c9a-9d5d-e45fe68c8012,PART001,10,2028-01-14 14:42:00,D1,"next lot to pick, staged at the dock"
+fcfaf48c-bf46-4329-b07e-d81b3103e5c4,PART001,10,2028-02-10 17:56:00,A,reserve stock in racks A
+f87343b0-d275-4770-9254-e51b2d37b67b,PART001,10,2028-04-13 13:05:00,A,reserve stock in racks A
+6a92ae54-33e3-4b81-ba6e-a369ce53ad45,PART001,10,2028-05-14 18:46:00,A,reserve stock in racks A
+3a96c0df-e41a-4aa3-a82c-c1aac5ea5f48,PART001,0,2028-08-23 11:09:00,,no stock
+2eaa29e3-3bac-496d-8618-6c12fa142a63,PART001,10,2028-10-07 11:52:00,A,reserve stock in racks A
+3a3ffe64-bb8d-4073-a27e-b5260a7df5ce,PART001,10,2028-11-06 13:16:00,A,reserve stock in racks A
+94ea57b8-c0b9-432c-bfbf-e45e708efe9a,PART001,10,2028-12-05 11:13:00,A,reserve stock in racks A
+b271d9a8-01cf-4d66-9bd3-0adbbcc15ae0,PART002,2239,2026-12-15 08:54:00,C,chocolate is kept in the climate room
+aa0ef143-55cf-4cc0-9ff9-34636c87420a,PART002,480,2026-12-17 14:22:00,C,chocolate is kept in the climate room
+6af9dd79-b896-4e12-8301-c935b6b131c2,PART002,1170,2026-12-30 11:44:00,C,chocolate is kept in the climate room
+1c9129bd-4003-4e36-a232-46e49e7400e1,PART002,1560,2027-01-02 16:48:00,D1,"next lot to pick, staged at the dock"
+a19888ce-e9a9-4f0a-8783-a5829e81bd03,PART002,880,2027-01-09 13:24:00,C,chocolate is kept in the climate room
+bc683e3b-468c-4cfb-856b-35bcf96d5adb,PART002,1530,2027-01-27 09:56:00,C,chocolate is kept in the climate room
+d9abe5f0-6cc5-4c2d-afac-3991f6893ea7,PART003,1690,2026-12-14 11:53:00,A,reserve stock in racks A
+b4c03ccd-0a2f-438b-a705-6af6affe96d9,PART003,3570,2026-12-16 17:11:00,A,reserve stock in racks A
+6e74476b-571d-4c1e-80ab-bf16ab94242b,PART003,3910,2026-12-19 15:05:00,A,reserve stock in racks A
+617fcb27-461d-4501-8e32-82b72ba26f21,PART003,6164,2026-12-24 15:30:00,A,reserve stock in racks A
+d61bd1d9-3f64-48e8-8843-749a94ad4cf9,PART003,3560,2026-12-27 07:49:00,A,reserve stock in racks A
+111f92ef-a269-4ef6-8e60-475015b0d418,PART003,2960,2027-01-11 14:26:00,D1,"next lot to pick, staged at the dock"
+600db225-9dc2-4254-9517-b240f2a11b5e,PART003,2960,2027-01-18 09:05:00,A,reserve stock in racks A
+a4e1dd1d-1ca0-4ee4-a5bd-e6121d9bb6ed,PART003,3480,2027-01-19 14:05:00,A,reserve stock in racks A
+dfed08d5-0030-47df-8786-98d6baad9e6b,PART004,320,2026-11-30 13:01:00,A,reserve stock in racks A
+79a7fc07-8c2b-4077-966e-62aa595adb0b,PART004,30,2026-12-15 12:27:00,A,reserve stock in racks A
+aaa39af4-e716-4e5a-a25f-afe48f412ea7,PART004,30,2026-12-20 11:49:00,A,reserve stock in racks A
+efcbef4a-6fc6-46fc-babc-2ad17dda4c44,PART004,30,2026-12-24 06:56:00,A,reserve stock in racks A
+d205327a-20e4-4eb7-a7a7-1fb601614e7a,PART004,70,2027-01-01 11:05:00,A,reserve stock in racks A
+7c6c1fec-05e8-4c04-864c-c1be8d6d942e,PART004,93,2027-01-04 16:46:00,D1,"next lot to pick, staged at the dock"
+258f96f8-0007-4008-9ec4-00623a2778ea,PART004,50,2027-01-14 13:52:00,A,reserve stock in racks A
+2ab86b85-ed69-4148-91e5-8062711331f0,PART004,60,2027-01-24 13:49:00,A,reserve stock in racks A
+dc6f93ce-da61-45e7-badb-731c83143546,PART004,30,2027-01-27 09:15:00,A,reserve stock in racks A
+12f442c5-fa84-4a33-afa6-1f2d7e4aca76,PART005,170,2026-12-20 14:51:00,A,reserve stock in racks A
+ac487060-81b5-4e2c-813f-4ff3fc3dac7c,PART005,110,2026-12-24 10:00:00,A,reserve stock in racks A
+e69bcf01-c321-4b5d-89d9-87aad3b5dbab,PART005,300,2026-12-25 09:05:00,A,reserve stock in racks A
+219f15f8-b9b4-454e-a415-a8ce41812326,PART005,536,2026-12-30 06:30:00,A,reserve stock in racks A
+efc9a110-86dc-4a39-a477-10e2a92ae18d,PART005,210,2027-01-09 08:13:00,D1,"next lot to pick, staged at the dock"
+93153720-9700-462c-8bd0-d8e32ab2fa6d,PART005,110,2027-01-16 17:30:00,A,reserve stock in racks A
+ec1b0434-48d0-49ec-a7f1-b19f85d17bc1,PART005,160,2027-01-19 12:59:00,A,reserve stock in racks A
+372c1c4a-8e8c-4073-8847-c591e4355023,PART006,780,2026-12-19 14:02:00,A,reserve stock in racks A
+91befc82-0db9-4f84-9598-06d004377434,PART006,920,2026-12-24 10:38:00,A,reserve stock in racks A
+6f26d1d3-4d7d-4430-ba80-458ca83ffc97,PART006,1149,2026-12-30 11:31:00,A,reserve stock in racks A
+ff7cdb7c-2da2-42eb-978b-c5a4f0ccee74,PART006,250,2027-01-10 12:46:00,D1,"next lot to pick, staged at the dock"
+4a296906-5ded-4741-a11e-22ee9936ac39,PART006,790,2027-01-10 12:48:00,A,reserve stock in racks A
+37cc8de1-a77f-4486-a07b-b07cfdb335d2,PART006,670,2027-01-11 13:32:00,A,reserve stock in racks A
+b57dad7c-1689-450e-a301-20c5d1148ef6,PART006,480,2027-01-14 14:57:00,A,reserve stock in racks A
+57d05cfa-dbde-4d08-aaf6-8fb4a60af4c7,PART006,480,2027-01-28 13:03:00,A,reserve stock in racks A
+66e22b76-1e59-46c1-be83-8b60328491aa,PART007,340,2026-11-24 14:57:00,C,chocolate is kept in the climate room
+9612fc25-401d-498f-b75f-c62dbed51d5f,PART007,1260,2026-12-21 10:12:00,C,chocolate is kept in the climate room
+7f939b4c-7e62-456d-ab81-94b1ffde2dbd,PART007,1620,2026-12-25 13:02:00,C,chocolate is kept in the climate room
+9127f772-062b-4f2c-a565-ae0f5d76edcf,PART007,2900,2027-01-01 13:11:00,C,chocolate is kept in the climate room
+0ffff886-2f11-440c-838c-7936e1f4c0b0,PART007,1880,2027-01-11 11:01:00,D2,"next lot to pick, staged at the dock"
+7ff8bf30-79e8-4384-80a2-1ae512ccfe5b,PART007,2090,2027-01-19 07:58:00,C,chocolate is kept in the climate room
+7af6f84a-a0a6-4c25-8b20-e31348facf31,PART007,4608,2027-01-24 08:46:00,C,chocolate is kept in the climate room
+0ddf999a-6f2f-4101-8ae9-e4890186a216,PART007,2990,2027-01-27 12:29:00,C,chocolate is kept in the climate room
+58cc1392-b482-4d1d-bb7c-0c4394c3bc79,PART008,350,2026-12-09 06:03:00,C,chocolate is kept in the climate room
+9047ff54-6e7c-4f99-be67-ebf81e765573,PART008,40,2026-12-20 06:19:00,C,chocolate is kept in the climate room
+78539c80-7427-4b78-890f-603a3026f17e,PART008,100,2026-12-21 10:40:00,C,chocolate is kept in the climate room
+11d03c9b-6b43-4bb8-a9fb-47d44b40880c,PART008,100,2026-12-24 13:53:00,C,chocolate is kept in the climate room
+992db0b1-e51d-49d3-8538-01541d1e12ad,PART008,60,2027-01-11 09:28:00,D2,"next lot to pick, staged at the dock"
+c89ee14d-4507-47fd-809b-7253c7714273,PART008,60,2027-01-14 07:28:00,C,chocolate is kept in the climate room
+df50ef52-95c6-4b01-bcd0-c7b986a7708b,PART008,130,2027-01-23 14:27:00,C,chocolate is kept in the climate room
+bf128dea-1cfb-48a7-8823-7ca1196bc432,PART008,60,2027-01-25 06:13:00,C,chocolate is kept in the climate room
+88623fa1-d8ac-4f94-815c-a2b7a48d5b2b,PART008,70,2027-01-29 15:42:00,C,chocolate is kept in the climate room
+4bea335e-fbc7-4961-906f-ada1b31ca591,PART009,710,2026-12-14 15:40:00,A,reserve stock in racks A
+5cc8336b-c63e-4ee7-a835-402494662d5b,PART009,730,2026-12-15 10:12:00,A,reserve stock in racks A
+ac8dd60e-20c5-4f16-ab88-2d065a8e9d97,PART009,1170,2026-12-23 08:51:00,A,reserve stock in racks A
+c9931443-42d0-4ca0-8f71-3559bae06872,PART009,480,2026-12-28 08:30:00,A,reserve stock in racks A
+091494d5-886c-4bf4-8871-bca5096200f8,PART009,670,2026-12-29 07:55:00,A,reserve stock in racks A
+51ca52a8-a489-4d56-87fe-01083852c8cb,PART009,300,2027-01-24 11:05:00,D2,"next lot to pick, staged at the dock"
+067e61ca-d306-465a-ba18-d45c2327c17a,PART009,1462,2027-01-26 14:40:00,A,reserve stock in racks A
+a57fa712-6efe-44ee-8478-ef4e90124053,PART010,410,2026-12-12 12:47:00,B,reserve stock in racks B
+03e8cb54-41fb-44b2-ab0d-889da81de0ee,PART010,920,2026-12-20 06:34:00,B,reserve stock in racks B
+798109d2-c945-4a27-8eea-3447bd83a53c,PART010,1370,2026-12-21 11:56:00,B,reserve stock in racks B
+6742eed0-28ce-41d8-9e13-4f691b079fe2,PART010,1804,2027-01-03 11:24:00,D2,"next lot to pick, staged at the dock"
+b8f4f7f6-3bf0-4184-8025-ed74ba0b106d,PART010,380,2027-01-21 07:44:00,B,reserve stock in racks B
+9a8d0e06-ea11-4ead-82c8-16b63c7befb0,PART010,750,2027-01-24 06:35:00,B,reserve stock in racks B
+04eed56e-0e33-4aa9-bd47-4cc52f112c60,PART011,240,2026-12-14 12:06:00,B,reserve stock in racks B
+f513cf3c-7caf-49ca-8d4e-e3014ebcacee,PART011,500,2026-12-18 18:35:00,B,reserve stock in racks B
+9a647667-7e04-4418-9eb0-6eacf0be926c,PART011,250,2026-12-19 07:23:00,B,reserve stock in racks B
+ac782548-74a1-4cab-b3b1-65c394432361,PART011,669,2026-12-20 14:00:00,B,reserve stock in racks B
+d087019c-c6c4-44d6-816a-ec3ab223000a,PART011,410,2027-01-01 08:47:00,B,reserve stock in racks B
+d7fe2bac-d18e-4feb-a9cf-f26c2849e6ab,PART011,190,2027-01-06 09:51:00,D2,"next lot to pick, staged at the dock"
+0a483934-961c-4dfd-8c10-97dde6741349,PART011,510,2027-01-11 09:31:00,B,reserve stock in racks B
+72d267dd-ac27-45aa-816b-e8d34cc4c56d,PART011,160,2027-01-18 14:17:00,B,reserve stock in racks B
+5f3a8f3d-4b61-4061-89aa-14f6debeba6b,PART012,1080,2026-12-17 18:20:00,B,reserve stock in racks B
+071a5339-acf0-4a8d-a46a-041678684f96,PART012,690,2026-12-18 08:54:00,B,reserve stock in racks B
+9f11feae-5fa5-4333-9b6c-d062d507f7c7,PART012,1060,2026-12-19 18:23:00,B,reserve stock in racks B
+cd93a7ec-1e7f-43c8-846a-72e93c37582c,PART012,1020,2026-12-23 18:48:00,B,reserve stock in racks B
+8cd72e81-7c4b-453c-bb15-e2a4f21740c0,PART012,810,2027-01-05 09:44:00,D2,"next lot to pick, staged at the dock"
+f9c2647e-7dd2-4bc8-ae9c-7763279c9b44,PART012,1677,2027-01-09 12:26:00,B,reserve stock in racks B
+9356536a-d62d-47bd-9bf6-b6476fd9bcac,PART012,1030,2027-01-17 06:27:00,B,reserve stock in racks B
+9fbbcba4-2ba3-40ff-a7be-4355da2d4a50,PART012,430,2027-01-23 12:17:00,B,reserve stock in racks B
+43f3edb1-4122-441e-9223-88f96cc8233c,PART013,1725,2026-12-02 08:58:00,B,reserve stock in racks B
+e4194691-d29f-4462-af47-aee8c0bc1c63,PART013,90,2026-12-02 10:35:00,B,reserve stock in racks B
+0f9327e6-0253-4692-9dc5-ce1d6618a2ff,PART013,610,2026-12-15 12:10:00,B,reserve stock in racks B
+e5846d51-0537-4111-a501-0ff8ccb43a35,PART013,1110,2026-12-20 14:32:00,B,reserve stock in racks B
+aacda98c-5e01-4441-8ce5-82e35a56b328,PART013,700,2026-12-20 15:52:00,B,reserve stock in racks B
+6d9a80a5-f2c8-484d-b9bd-c040b7e480ee,PART013,360,2027-01-11 13:30:00,D2,"next lot to pick, staged at the dock"
+d93c3465-5bb2-471f-bbc1-dfc6572aca88,PART013,910,2027-01-12 15:57:00,B,reserve stock in racks B
+b7a94005-91ed-4009-9f73-09f2e2ec8f8c,PART013,770,2027-01-29 09:14:00,B,reserve stock in racks B
+eddf1318-de95-4631-a79d-f3bf867212cc,PART014,270,2026-12-09 08:20:00,B,reserve stock in racks B
+553bfb64-4eef-457f-b389-9452a6f42a8e,PART014,2190,2026-12-12 13:44:00,B,reserve stock in racks B
+e551ded5-971f-4a5c-be07-88eefe988740,PART014,3152,2026-12-14 11:15:00,B,reserve stock in racks B
+f62c16b1-19c7-4881-965f-720a1879c41f,PART014,2210,2026-12-17 08:00:00,B,reserve stock in racks B
+799afb0e-c7aa-4a9a-bf02-7dbfe43f7bca,PART014,1920,2026-12-19 16:04:00,B,reserve stock in racks B
+a5103ad1-ee43-4e7b-91d6-f58a949624ac,PART014,1270,2026-12-29 13:06:00,B,reserve stock in racks B
+05889868-3f55-44bb-983c-ad194380f269,PART014,950,2027-01-27 13:15:00,D2,"next lot to pick, staged at the dock"
+3b154bf6-6619-42b4-846d-6f1707ee9768,PART014,1010,2027-01-31 11:19:00,B,reserve stock in racks B
+364c0237-587f-47e1-821e-b92595de7cc7,PART015,230,2026-11-21 12:01:00,C,chocolate is kept in the climate room
+c66f134e-588d-4544-a63b-4d639076d743,PART015,1100,2026-12-27 08:14:00,C,chocolate is kept in the climate room
+bf3594bd-e82b-4551-8ff8-2c4f4d874f87,PART015,2710,2026-12-28 18:02:00,C,chocolate is kept in the climate room
+263260df-84be-437a-b740-1f8270d31c72,PART015,1650,2027-01-11 16:17:00,D2,"next lot to pick, staged at the dock"
+41e15c52-103e-46ef-88ee-1849f98dba61,PART015,3399,2027-01-14 06:45:00,C,chocolate is kept in the climate room
+a0f22ebb-3efb-4843-90c0-073404c573d8,PART015,2700,2027-01-15 13:34:00,C,chocolate is kept in the climate room
+86bbdf21-9042-4e01-8b8e-6de00e313cdb,PART015,810,2027-01-30 12:48:00,C,chocolate is kept in the climate room
+e8df585d-7a65-4cfa-8c0c-ad79a49d7bdd,PART016,1766,2026-11-30 15:31:00,B,reserve stock in racks B
+0e501ed1-9ac9-4071-8f08-b0a4ff1d3bde,PART016,1190,2026-12-15 06:41:00,B,reserve stock in racks B
+6858dddc-0d51-406c-b3a9-358ab92b4e80,PART016,1100,2026-12-26 17:35:00,B,reserve stock in racks B
+19c886cf-d4f4-49d1-9bdd-8bd3ce62d085,PART016,1280,2027-01-25 15:42:00,D2,"next lot to pick, staged at the dock"
+c6556972-5662-48dc-944a-6d19e3ad777a,PART016,1010,2027-01-29 15:11:00,B,reserve stock in racks B

@@ -1,0 +1,12 @@
+# Text files are checked out with LF on every platform: the shell scripts and IRIS scripts run
+# inside Linux containers.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+# The contest CSV files are kept byte for byte as published (CRLF line endings).
+data/contest/*.csv -text
+# Third-party files are kept byte for byte as published.
+docker/webgateway/CSP.conf -text
+docker/webgateway/CSP.ini -text
+docker/webgateway/LICENSE -text
+python/LICENSE-sco-workbench -text
