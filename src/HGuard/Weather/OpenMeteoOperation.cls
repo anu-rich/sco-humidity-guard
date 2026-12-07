@@ -1,13 +1,17 @@
 Include Ensemble
 
-/// Business operation for Open-Meteo (api.open-meteo.com, no key; its free API is for non-commercial use): hourly relative
-/// humidity, temperature and dew point at the site, over HTTPS with the HTTP outbound adapter.
+/// Business operation for the Open-Meteo APIs (no key; the free API is for non-commercial use): hourly
+/// relative humidity, temperature and dew point at a site, over HTTP with the HTTP outbound adapter.
 /// <ul>
-/// <li>live: calls the forecast API (one day back, three days ahead, times in UTC);</li>
-/// <li>fixture: answers with the forecast recorded on 2026-12-01 at 10:00 UTC;</li>
-/// <li>replay: answers with the recorded archive of the humid night of 4 to 5 December 2016.</li>
+/// <li>a request with mode live or fixture asks the forecast API (<code>/v1/forecast</code>, one day back,
+/// three days ahead, times in UTC);</li>
+/// <li>a request with mode replay asks the historical weather API (<code>/v1/archive</code>) for the
+/// request's StartDate to EndDate.</li>
 /// </ul>
-/// The recorded files are in data/weather (see its README for the source and licence).
+/// The adapter's server decides who answers. The production has two items of this class:
+/// "HGuard Open-Meteo" calls api.open-meteo.com over HTTPS (live mode), and "HGuard Open-Meteo Mock" calls
+/// the weather-mock container, which answers at the same paths with recorded responses (replay and
+/// fixture modes, and the last fallback of live mode). Either way the weather reaches IRIS over HTTP.
 Class HGuard.Weather.OpenMeteoOperation Extends Ens.BusinessOperation
 {
 
@@ -21,11 +25,10 @@ Property ForecastDays As %Integer [ InitialExpression = 3 ];
 
 Property PastDays As %Integer [ InitialExpression = 1 ];
 
-Property FixtureFile As %String(MAXLEN = 200) [ InitialExpression = "open-meteo-forecast-2026-12-01T10Z.json" ];
+/// The hourly variables asked for.
+Property Hourly As %String(MAXLEN = 200) [ InitialExpression = "relative_humidity_2m,temperature_2m,dew_point_2m" ];
 
-Property ArchiveFile As %String(MAXLEN = 200) [ InitialExpression = "open-meteo-archive-2016-12-03-to-06.json" ];
-
-Parameter SETTINGS = "UserAgent:Basic,ForecastDays:Basic,PastDays:Basic,FixtureFile:Basic,ArchiveFile:Basic";
+Parameter SETTINGS = "UserAgent:Basic,ForecastDays:Basic,PastDays:Basic,Hourly:Basic";
 
 XData MessageMap
 {
@@ -39,18 +42,23 @@ XData MessageMap
 Method Forecast(request As HGuard.Weather.ForecastRequest, Output response As HGuard.Weather.ForecastResponse) As %Status
 {
 	set response = ##class(HGuard.Weather.ForecastResponse).%New()
-	if request.Mode = "replay" quit ##class(HGuard.Weather.Files).Read(..ArchiveFile, "open-meteo-archive", "replay", response)
-	if request.Mode '= "live" quit ##class(HGuard.Weather.Files).Read(..FixtureFile, "open-meteo", "fixture", response)
-	set url = "/v1/forecast?latitude="_request.Latitude_"&longitude="_request.Longitude_
-		"&hourly=relative_humidity_2m,temperature_2m,dew_point_2m&past_days="_..PastDays_
-		"&forecast_days="_..ForecastDays_"&timezone=GMT"
+	set archive = (request.Mode = "replay")
+	set url = "/v1/"_$select(archive:"archive", 1:"forecast")_"?latitude="_request.Latitude_"&longitude="_request.Longitude
+	if archive {
+		if (request.StartDate '? 4N1"-"2N1"-"2N) || (request.EndDate '? 4N1"-"2N1"-"2N) quit $$$ERROR($$$GeneralError, "An archive request needs StartDate and EndDate (YYYY-MM-DD)")
+		set url = url_"&start_date="_request.StartDate_"&end_date="_request.EndDate
+	} else {
+		set url = url_"&past_days="_..PastDays_"&forecast_days="_..ForecastDays
+	}
+	set url = url_"&hourly="_..Hourly_"&timezone=GMT"
 	set http = ##class(%Net.HttpRequest).%New()
 	set http.UserAgent = ..UserAgent
-	set sc = ..Adapter.SendFormDataArray(.reply, "GET", http, , , url)
-	if $$$ISERR(sc) quit sc
-	if reply.StatusCode '= 200 quit $$$ERROR($$$GeneralError, "Open-Meteo answered HTTP "_reply.StatusCode)
+	set reply = "", sc = ..Adapter.SendFormDataArray(.reply, "GET", http, , , url)
+	set location = ##class(HGuard.Weather.Endpoint).URL(..Adapter, url)
+	set problem = ##class(HGuard.Weather.Endpoint).Problem("Open-Meteo", location, sc, reply)
+	if problem '= "" quit $$$ERROR($$$GeneralError, problem)
 	if $isobject(reply.Data) { do response.Body.CopyFrom(reply.Data) } else { do response.Body.Write(reply.Data) }
-	set response.Source = "open-meteo", response.Origin = "live", response.Location = "https://"_..Adapter.HTTPServer_url
+	set response.Source = $select(archive:"open-meteo-archive", 1:"open-meteo"), response.Origin = request.Mode, response.Location = location
 	quit $$$OK
 }
 

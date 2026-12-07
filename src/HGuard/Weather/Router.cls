@@ -1,13 +1,18 @@
 Include Ensemble
 
-/// Business process: one humidity poll for a site.
+/// Business process: one humidity poll for a site. Every source is asked over HTTP through an
+/// operation; which one depends on the mode:
 /// <ol>
-/// <li>replay: the recorded night from the Open-Meteo operation, moved to the as-of week;</li>
-/// <li>live and fixture: Open-Meteo first and the NWS second; when Open-Meteo fails the NWS forecast
-/// is used, and when both fail (live) the recorded forecast is used, with a note saying so;</li>
+/// <li>replay: the recorded night from Open-Meteo's historical weather API, served by the weather mock
+/// ("HGuard Open-Meteo Mock"), moved to the as-of week;</li>
+/// <li>fixture: the forecasts recorded on 2026-12-01, served by the weather mock ("HGuard Open-Meteo
+/// Mock" first, "HGuard NWS Mock" second);</li>
+/// <li>live: the real services ("HGuard Open-Meteo" first, "HGuard NWS" second); when neither answers,
+/// the recorded forecast from the weather mock, with a note saying so;</li>
 /// <li>then <class>HGuard.Humidity.Engine</class> writes the readings (DTL into SCO's HumidityReading),
 /// updates the damp windows and the cubes.</li>
 /// </ol>
+/// When Open-Meteo fails in fixture or live mode, the NWS forecast is used and the note says why.
 Class HGuard.Weather.Router Extends Ens.BusinessProcess
 {
 
@@ -15,13 +20,17 @@ Property OpenMeteo As Ens.DataType.ConfigName [ InitialExpression = "HGuard Open
 
 Property NWS As Ens.DataType.ConfigName [ InitialExpression = "HGuard NWS" ];
 
+Property OpenMeteoMock As Ens.DataType.ConfigName [ InitialExpression = "HGuard Open-Meteo Mock" ];
+
+Property NWSMock As Ens.DataType.ConfigName [ InitialExpression = "HGuard NWS Mock" ];
+
 Property TimeoutSeconds As %Integer [ InitialExpression = 40 ];
 
-Parameter SETTINGS = "OpenMeteo:Basic,NWS:Basic,TimeoutSeconds:Basic";
+Parameter SETTINGS = "OpenMeteo:Basic,NWS:Basic,OpenMeteoMock:Basic,NWSMock:Basic,TimeoutSeconds:Basic";
 
 Method OnRequest(request As HGuard.Weather.PollRequest, Output response As HGuard.Weather.PollResponse) As %Status
 {
-	set sc = $$$OK
+	set sc = $$$OK, mode = "", firstSource = 0, source = "", endpoint = "", problem = "", hasData = 0
 	try {
 		set response = ##class(HGuard.Weather.PollResponse).%New()
 		set site = $select(request.SiteId '= "":request.SiteId, 1:"LOC-WARE-001")
@@ -31,39 +40,54 @@ Method OnRequest(request As HGuard.Weather.PollRequest, Output response As HGuar
 		set ask.SiteId = site, ask.Mode = mode
 		do ..Geo(site, .lat, .lon)
 		set ask.Latitude = lat, ask.Longitude = lon
-		set primary = "", compare = "", source = "", note = ""
+		set primary = "", compare = "", source = "", note = "", endpoint = ""
 		if mode = "replay" {
-			$$$ThrowOnError(..SendRequestSync(..OpenMeteo, ask, .answer, ..TimeoutSeconds))
+			set range = {}.%FromJSON(##class(HGuard.Humidity.Py).ReplayRange())
+			set ask.StartDate = range.start, ask.EndDate = range.end
+			$$$ThrowOnError(..SendRequestSync(..OpenMeteoMock, ask, .answer, ..TimeoutSeconds))
 			set primary = ##class(HGuard.Humidity.Py).ReplayPoints(..Text(answer), ##class(HGuard.AsOf).Date())
-			set source = "open-meteo archive"
+			set source = "open-meteo archive", endpoint = answer.Location, firstSource = 1
 		} else {
-			set scOM = ..SendRequestSync(..OpenMeteo, ask, .om, ..TimeoutSeconds)
+			set live = (mode = "live")
+			set scOM = ..SendRequestSync($select(live:..OpenMeteo, 1:..OpenMeteoMock), ask, .om, ..TimeoutSeconds)
 			if $$$ISOK(scOM) && $isobject($get(om)) && (..Text(om) '= "") {
 				set primary = ##class(HGuard.Humidity.Py).ParseOpenMeteo(..Text(om))
-				set source = $select(om.Origin = "live":"open-meteo", 1:"open-meteo fixture")
+				set source = $select(live:"open-meteo", 1:"open-meteo fixture"), endpoint = om.Location, firstSource = 1
+			} else {
+				set problem = "Open-Meteo: "_..Why(scOM)
 			}
-			set scNWS = ..SendRequestSync(..NWS, ask, .nws, ..TimeoutSeconds)
+			set scNWS = ..SendRequestSync($select(live:..NWS, 1:..NWSMock), ask, .nws, ..TimeoutSeconds)
 			if $$$ISOK(scNWS) && $isobject($get(nws)) && (..Text(nws) '= "") {
 				set compare = ##class(HGuard.Humidity.Py).ParseNWS(..Text(nws))
 			}
 			if (primary = "") && (compare '= "") {
-				set primary = compare, compare = "", source = $select(mode = "live":"nws", 1:"nws fixture")
-				set note = "Open-Meteo did not answer ("_$extract($system.Status.GetErrorText(scOM), 1, 200)_"); the NWS forecast is used."
+				set primary = compare, compare = "", source = $select(live:"nws", 1:"nws fixture"), endpoint = nws.Location
+				set note = "Open-Meteo did not answer ("_..Why(scOM)_"); the NWS forecast is used."
+			}
+			if (primary = "") && live {
+				set ask.Mode = "fixture"
+				set scRecorded = ..SendRequestSync(..OpenMeteoMock, ask, .recorded, ..TimeoutSeconds)
+				if $$$ISOK(scRecorded) && $isobject($get(recorded)) && (..Text(recorded) '= "") {
+					set primary = ##class(HGuard.Humidity.Py).ParseOpenMeteo(..Text(recorded))
+					set source = "open-meteo fixture", endpoint = recorded.Location
+					set note = "Neither Open-Meteo nor the NWS answered; the forecast recorded on 2026-12-01 is used, from the weather mock."
+				}
 			}
 			if primary = "" {
-				set ask.Mode = "fixture"
-				$$$ThrowOnError(..SendRequestSync(..OpenMeteo, ask, .fallback, ..TimeoutSeconds))
-				set primary = ##class(HGuard.Humidity.Py).ParseOpenMeteo(..Text(fallback)), source = "open-meteo fixture"
-				set note = "Neither Open-Meteo nor the NWS answered; the forecast recorded on 2026-12-01 is used."
+				$$$ThrowStatus($$$ERROR($$$GeneralError, "No weather source answered. Open-Meteo: "_..Why(scOM)_" NWS: "_..Why(scNWS)))
 			}
 		}
-		set result = ##class(HGuard.Humidity.Engine).Apply(site, mode, now, primary, source, compare, note)
+		set hasData = 1
+		set result = ##class(HGuard.Humidity.Engine).Apply(site, mode, now, primary, source, compare, note, endpoint)
 		set response.Level = result.level, response.Source = source, response.Note = note
 		set response.Readings = result.readings, response.WindowUid = result.windowUid
-		$$$LOGINFO("Poll "_mode_" at "_now_": "_result.level_" from "_source_", "_result.readings_" readings"_$select(note '= "":"; "_note, 1:""))
+		$$$LOGINFO("Poll "_mode_" at "_now_": "_result.level_" from "_source_" ("_endpoint_"), "_result.readings_" readings"_$select(note '= "":"; "_note, 1:""))
 	} catch ex {
 		set sc = ex.AsStatus()
+		set problem = $select(problem '= "":problem_"; ", 1:"")_$system.Status.GetErrorText(sc)
 	}
+	// the feed's health: every poll, and whether the mode's first source answered
+	do ##class(HGuard.Feed.Health).Record(mode, request.Reason, firstSource, hasData, source, endpoint, problem)
 	quit sc
 }
 
@@ -73,6 +97,13 @@ ClassMethod Text(answer As HGuard.Weather.ForecastResponse) As %String
 	if '$isobject(answer) || '$isobject(answer.Body) quit ""
 	do answer.Body.Rewind()
 	quit answer.Body.Read(3600000)
+}
+
+/// The error text of a failed call, shortened for a note.
+ClassMethod Why(sc As %Status) As %String
+{
+	if $$$ISOK(sc) quit "no data"
+	quit $extract($system.Status.GetErrorText(sc), 1, 300)
 }
 
 /// Latitude and longitude of an SCO location.

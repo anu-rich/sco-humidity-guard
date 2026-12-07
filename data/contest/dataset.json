@@ -1,0 +1,100 @@
+{
+  "description": "The CrunchCo contest dataset of the InterSystems Programming Contest \"Holiday Rush Supply Chain\", downloaded at setup and checked file by file.",
+  "repository": "https://github.com/isc-chlangle/sc-developer-contest-setup",
+  "commit": "90f15b90705043aab2cd79092db925acc3604a62",
+  "download": "https://raw.githubusercontent.com/isc-chlangle/sc-developer-contest-setup/90f15b90705043aab2cd79092db925acc3604a62/",
+  "licence": "MIT, Copyright (c) 2026 InterSystems Corporation (the LICENSE file of that repository, downloaded with the data)",
+  "rows": 30938,
+  "files": [
+    {
+      "path": "dataset/BOM.csv",
+      "bytes": 1573,
+      "sha256": "840d398e22e3787031881cc6ba788cf7108c64499f54f41ca6bff1e911a77c16"
+    },
+    {
+      "path": "dataset/carriers.csv",
+      "bytes": 101,
+      "sha256": "d695064972435872dfd46cdd3e29888eba22b99d1dc3c247952b970f65859d34"
+    },
+    {
+      "path": "dataset/customers.csv",
+      "bytes": 579,
+      "sha256": "b81852662e326fd924b3231fe566041f185a6e4264d051e755691530128526f3"
+    },
+    {
+      "path": "dataset/demandPlan.csv",
+      "bytes": 3487,
+      "sha256": "a2dba63922291d3984ebfdd737bc74f3830248ce4d3fb9bd367d3c8c4fcd95d3"
+    },
+    {
+      "path": "dataset/inventoryThresholds.csv",
+      "bytes": 1303,
+      "sha256": "43ce0abefbb8a17e045eb98ae79722fa1f2767dc8fde9300d0399d1c90497047"
+    },
+    {
+      "path": "dataset/locations.csv",
+      "bytes": 1751,
+      "sha256": "d11d1ab784af399a3680ebda2fd6a6583256a9888f6579a7f300c7bbad6e6b45"
+    },
+    {
+      "path": "dataset/productInventory.csv",
+      "bytes": 10819,
+      "sha256": "18791bc28acfb60d9817953a66834a31b1417be0d794702c0a09ca5274315104"
+    },
+    {
+      "path": "dataset/products.csv",
+      "bytes": 1603,
+      "sha256": "f94d761d56e7a3d0efee4edc5bdb36565413592c5e1f941d370077978b98de52"
+    },
+    {
+      "path": "dataset/purchaseOrderLines.csv",
+      "bytes": 342086,
+      "sha256": "7a3a2ff748127ff2f2e4744740a2c31e927806a5fd913aa55aa6a8753246de08"
+    },
+    {
+      "path": "dataset/purchaseOrders.csv",
+      "bytes": 167247,
+      "sha256": "86835e24850b17af4c3d89dbeb044234d479276cff82198ef716b465b89788a3"
+    },
+    {
+      "path": "dataset/salesOrderLines.csv",
+      "bytes": 809261,
+      "sha256": "3f3366b587f2eb19a53517fe208662f3e0b62023d812f618ec6ce438ece23496"
+    },
+    {
+      "path": "dataset/salesOrders.csv",
+      "bytes": 491883,
+      "sha256": "c69f348703a51cf5eddb7a8397734d513f77bf786a12e9806473c65badaad0f1"
+    },
+    {
+      "path": "dataset/salesShipmentLines.csv",
+      "bytes": 1166085,
+      "sha256": "77244e2237fb9b971f25c6221fa4e8ae69796a2efd84e772ec76907fd8731c53"
+    },
+    {
+      "path": "dataset/salesShipments.csv",
+      "bytes": 800352,
+      "sha256": "36029ccddf1173d4a2b91f51c79fbbd0cdad23180e7912ed8c4f27e4f24dc705"
+    },
+    {
+      "path": "dataset/suppliers.csv",
+      "bytes": 392,
+      "sha256": "dcda6dc4e0ec31760853ec4651e1a1b28d5cb7ed8fd6bd1bbfe87755a12d7db9"
+    },
+    {
+      "path": "dataset/supplyShipmentLines.csv",
+      "bytes": 495574,
+      "sha256": "74df38c647adc75e397775025e56079981e613de021ce441bb2d8fe25ae28967"
+    },
+    {
+      "path": "dataset/supplyShipments.csv",
+      "bytes": 336372,
+      "sha256": "e36b47be75ba9384c4f289753d9b31daa949ffcf823e5a4809be90283b7cdf88"
+    },
+    {
+      "path": "LICENSE",
+      "bytes": 1080,
+      "sha256": "fd4eb11a0a0630fa48ff869d31368094f25134d1d65342095ffb75fdbf956f7d"
+    }
+  ]
+}

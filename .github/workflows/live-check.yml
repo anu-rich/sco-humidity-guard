@@ -36,4 +36,7 @@ jobs:
           print('outdoor points', len(series['outdoor']), 'NWS points', len(series['compare']), 'zones', sorted(series['zones']))
           assert s['clock']['mode'] == 'live'
           assert series['outdoor'], 'no outdoor values'
+          # live mode asks the real services; the weather mock only answers when both have failed (the note says so)
+          if not s['outlook']['note']:
+              assert s['outlook']['endpoint'].startswith('https://api.open-meteo.com/v1/forecast?'), s['outlook']['endpoint']
           PY

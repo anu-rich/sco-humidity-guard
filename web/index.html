@@ -40,6 +40,7 @@
         <dl class="facts">
           <dt>Damp hours, next 24 h</dt><dd id="damphours">...</dd>
           <dt>Source</dt><dd id="source">...</dd>
+          <dt>Fetched from</dt><dd id="endpoint" class="mono small">...</dd>
         </dl>
         <p class="note" id="sourcenote" hidden></p>
         <p class="credit small">Weather data by <a href="https://open-meteo.com/">Open-Meteo.com</a>, licence <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p>
@@ -64,9 +65,10 @@
       <section class="card wide" aria-labelledby="h-lots">
         <h2 id="h-lots">Lots at risk during the damp window</h2>
         <table>
-          <thead><tr><th scope="col">Product</th><th scope="col">Lot</th><th scope="col">Zone</th><th scope="col" class="num">Units</th><th scope="col" class="num">Zone peak</th><th scope="col" class="num">Limit</th></tr></thead>
-          <tbody id="lots"><tr><td colspan="6">Loading...</td></tr></tbody>
+          <thead><tr><th scope="col">Product</th><th scope="col">Lot</th><th scope="col">Zone</th><th scope="col" class="num">Units</th><th scope="col" class="num">Zone peak</th><th scope="col" class="num">Limit</th><th scope="col">Expiry</th></tr></thead>
+          <tbody id="lots"><tr><td colspan="7">Loading...</td></tr></tbody>
         </table>
+        <p class="muted small" id="expirynote"></p>
       </section>
       <section class="card" aria-labelledby="h-zones">
         <h2 id="h-zones">Zones</h2>
@@ -76,6 +78,61 @@
         </table>
       </section>
     </div>
+
+    <section class="card" aria-labelledby="h-deliveries">
+      <h2 id="h-deliveries">Supplier deliveries due during the damp window</h2>
+      <p class="muted small" id="deliveriesnote"></p>
+      <table>
+        <thead><tr><th scope="col">Due (EST)</th><th scope="col">Supplier</th><th scope="col">On time?</th><th scope="col">Product</th><th scope="col" class="num">Units</th><th scope="col" class="num">Goods-in RH</th><th scope="col" class="num">Limit</th><th scope="col">Receive in</th></tr></thead>
+        <tbody id="deliveries"><tr><td colspan="8">Loading...</td></tr></tbody>
+      </table>
+    </section>
+
+    <section class="card" aria-labelledby="h-audit">
+      <h2 id="h-audit">Field history (audit trail)</h2>
+      <p class="muted small">Who changed a watched field, when, from what to what, and why. Changes made by Humidity Guard carry the user and the reason; changes made elsewhere (SCO's Data API, SQL) are noticed within a minute, without a user, because by default IRIS does not record who changed a row.</p>
+      <div id="moved"></div>
+      <div class="auditbar">
+        <label>Field <select id="auditfield"><option value="">all watched fields</option></select></label>
+        <label class="small"><input type="checkbox" id="showsetup"> <span id="showsetuplabel">initial values from the own dataset</span></label>
+        <span id="auditfilter" class="small"></span>
+      </div>
+      <table class="audit">
+        <thead><tr><th scope="col">When (UTC)</th><th scope="col">Record</th><th scope="col">Field</th><th scope="col">From</th><th scope="col">To</th><th scope="col">Who</th><th scope="col">How</th><th scope="col">Why</th></tr></thead>
+        <tbody id="audit"><tr><td colspan="8">Loading...</td></tr></tbody>
+      </table>
+      <details class="small">
+        <summary>Watched fields</summary>
+        <ul class="watches" id="watches"></ul>
+        <form id="watchform" class="watchform">
+          Watch another field of an SCO object:
+          <input id="watchobject" placeholder="Product" size="16" aria-label="SCO object"> <input id="watchfield" placeholder="shelfLife" size="16" aria-label="Field">
+          <button type="submit">Watch</button>
+        </form>
+      </details>
+    </section>
+
+    <section class="card" aria-labelledby="h-feed">
+      <h2 id="h-feed">Weather feed health</h2>
+      <p id="feedstatus" class="small">Loading...</p>
+      <div class="grid grid-wide-first">
+        <div>
+          <h3 class="small">Errors in the production by pattern, last 24 h</h3>
+          <table>
+            <thead><tr><th scope="col">Host</th><th scope="col">Error pattern</th><th scope="col" class="num">Count</th><th scope="col">Last (UTC)</th></tr></thead>
+            <tbody id="feederrors"></tbody>
+          </table>
+        </div>
+        <div>
+          <h3 class="small">Calls per Humidity Guard host, last 24 h</h3>
+          <table>
+            <thead><tr><th scope="col">Host</th><th scope="col" class="num">Calls</th><th scope="col" class="num">Errors</th></tr></thead>
+            <tbody id="feedhosts"></tbody>
+          </table>
+        </div>
+      </div>
+      <p class="buttons" id="drillbar"><button type="button" id="drill">Fault drill: the weather mock fails the next 3 polls</button> <button type="button" id="enddrill">End the drill</button></p>
+    </section>
 
     <section class="card" aria-labelledby="h-history">
       <h2 id="h-history">Recent humidity issues</h2>
@@ -93,7 +150,8 @@
         <li><a href="/api/SC/scbi/v1/kpi/values/HGuardDampHoursAhead">KPI damp hours ahead</a> and <a href="/api/SC/scbi/v1/kpi/definitions/HGuardDampWindowAhead">the issue KPI</a> (SCO Analytics API)</li>
         <li><a href="/csp/sc/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=Humidity%20Guard/Humidity.dashboard">IRIS BI dashboard</a></li>
         <li><a href="/csp/sc/EnsPortal.WFWorklist.zen">Workflow inbox</a> and <a href="/csp/sc/EnsPortal.ProductionConfig.zen">production</a> (Management Portal)</li>
-        <li><a href="../api/v1/humidity">This page's data</a> (REST API)</li>
+        <li><a href="../api/v1/humidity">This page's data</a> and <a href="../api/v1/audit/changes">the field history</a> (REST API)</li>
+        <li>The weather mock that serves the recorded weather over HTTP: <span class="mono">http://localhost:8773/mock/health</span> on the Docker host</li>
       </ul>
     </section>
   </main>

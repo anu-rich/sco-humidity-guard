@@ -9,7 +9,11 @@ Include (%occInclude, Ensemble)
 /// <li>HGuard Weather Scheduler: timer service, asks for a poll when something changed;</li>
 /// <li>HGuard Weather Poll: service without adapter, polls on request (REST API, start hook);</li>
 /// <li>HGuard Weather Router: process, fetches the forecast and writes the readings;</li>
-/// <li>HGuard Open-Meteo and HGuard NWS: HTTP operations for the two weather services;</li>
+/// <li>HGuard Open-Meteo and HGuard NWS: HTTP operations for the two weather services (live mode);</li>
+/// <li>HGuard Open-Meteo Mock and HGuard NWS Mock: the same operation classes, pointed at the
+/// weather-mock container, which serves recorded answers at the services' paths (replay and fixture
+/// modes);</li>
+/// <li>HGuard Field Audit: timer service, records watched fields changed outside Humidity Guard;</li>
 /// <li>HGuard Humidity Analysis: the BPL issue analysis (named by the KPI's analysisService);</li>
 /// <li>HGuard Shift Lead: EnsLib.Workflow.Operation, the human step (its workflow role has the same name);</li>
 /// <li>SC.Core.BP.Service.SingleIssueBS: SCO's single-issue analysis service, which SCO's
@@ -24,15 +28,33 @@ ClassMethod Items() As %List
 {
 	set tls = ##class(HGuard.Setup).#TLSCONFIG
 	set http = "Adapter:HTTPPort=443;Adapter:SSLConfig="_tls_";Adapter:ResponseTimeout=15;Adapter:ConnectTimeout=10;Host:FailureTimeout=20;Host:RetryInterval=5"
+	set mock = "Adapter:HTTPServer="_..MockHost()_";Adapter:HTTPPort="_..MockPort()_";Adapter:ResponseTimeout=10;Adapter:ConnectTimeout=5;Host:FailureTimeout=10;Host:RetryInterval=5"
 	quit $listbuild(
 		$listbuild("HGuard Weather Scheduler", "HGuard.Weather.SchedulerService", 1, "Adapter:CallInterval=30"),
 		$listbuild("HGuard Weather Poll", "HGuard.Weather.PollService", 0, ""),
 		$listbuild("HGuard Weather Router", "HGuard.Weather.Router", 1, ""),
 		$listbuild("HGuard Open-Meteo", "HGuard.Weather.OpenMeteoOperation", 1, "Adapter:HTTPServer=api.open-meteo.com;"_http),
 		$listbuild("HGuard NWS", "HGuard.Weather.NWSOperation", 1, "Adapter:HTTPServer=api.weather.gov;"_http),
+		$listbuild("HGuard Open-Meteo Mock", "HGuard.Weather.OpenMeteoOperation", 1, mock),
+		$listbuild("HGuard NWS Mock", "HGuard.Weather.NWSOperation", 1, mock),
+		$listbuild("HGuard Field Audit", "HGuard.Audit.ScanService", 1, "Adapter:CallInterval=60"),
 		$listbuild("HGuard Humidity Analysis", "HGuard.BP.HumidityAnalysis", 1, ""),
 		$listbuild("HGuard Shift Lead", "EnsLib.Workflow.Operation", 1, "Host:AutoCreateRole=1"),
 		$listbuild("SC.Core.BP.Service.SingleIssueBS", "SC.Core.BP.Service.SingleIssueBS", 0, ""))
+}
+
+/// Host name of the weather mock (WEATHER_MOCK_HOST, default weather-mock, the compose service).
+ClassMethod MockHost() As %String
+{
+	set host = $zstrip($system.Util.GetEnviron("WEATHER_MOCK_HOST"), "<>W")
+	quit $select(host '= "":host, 1:"weather-mock")
+}
+
+/// Port of the weather mock inside the compose network (WEATHER_MOCK_PORT, default 8080).
+ClassMethod MockPort() As %Integer
+{
+	set port = $zstrip($system.Util.GetEnviron("WEATHER_MOCK_PORT"), "<>W")
+	quit $select(port ? 1.5N:+port, 1:8080)
 }
 
 /// Add the missing items to the running production and apply the change. <var>log</var> lists what

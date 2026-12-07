@@ -10,6 +10,8 @@ import urllib.error
 import urllib.request
 
 BASE = os.environ.get('BASE_URL', 'http://localhost:52773').rstrip('/')
+# The weather mock's port on the Docker host (docker-compose.yml WEATHER_PORT, 127.0.0.1 only).
+WEATHER_MOCK = os.environ.get('WEATHER_MOCK_URL', 'http://localhost:' + os.environ.get('WEATHER_PORT', '8773')).rstrip('/')
 USER = os.environ.get('IRIS_USER', 'superuser')
 PASSWORD = os.environ.get('IRIS_PASSWORD', 'SYS')
 APP = BASE + '/hguard'

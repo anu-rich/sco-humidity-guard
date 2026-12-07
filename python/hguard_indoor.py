@@ -113,7 +113,8 @@ def first_reach(readings, zone_id, threshold, start, end):
 def exposure(lots, products, readings, window):
     """Lots at risk during the damp window.
 
-    lots:     [{uid, productId, quantity, storageZone}]
+    lots:     [{uid, productId, quantity, storageZone}], optionally with expirationDate, daysLeft and
+              expiryStatus, which are passed through (see python/hguard_plan.py)
     products: {productId: {productName, humiditySensitivity, criticalRelativeHumidity}}
     readings: indoor_series() output covering the window
     window:   {start, end} (UTC text)
@@ -131,11 +132,13 @@ def exposure(lots, products, readings, window):
             continue
         limit = float(product['criticalRelativeHumidity'])
         if peaks[zone]['peak'] >= limit:
-            at_risk.append({
+            item = {
                 'uid': lot['uid'], 'productId': lot['productId'], 'productName': product['productName'],
                 'quantity': float(lot['quantity']), 'zoneId': zone,
                 'sensitivity': product['humiditySensitivity'], 'criticalRh': limit,
                 'zonePeak': peaks[zone]['peak'],
                 'reachesAt': first_reach(readings, zone, limit, window['start'], window['end']),
-            })
+            }
+            item.update({k: lot[k] for k in ('expirationDate', 'daysLeft', 'expiryStatus') if k in lot})
+            at_risk.append(item)
     return sorted(at_risk, key=lambda x: (x['reachesAt'] or '', -x['quantity'], x['uid']))

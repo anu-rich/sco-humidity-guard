@@ -2,7 +2,8 @@ Include %occInclude
 
 /// A storage zone of a warehouse (part of the application's own dataset, data/own/zones.csv).
 /// The draft factor says how much of the outdoor air reaches the zone while the dock doors stand
-/// open; see python/hguard_indoor.py for how it is used.
+/// open (see python/hguard_indoor.py); the climate-controlled zone is where lots at risk are moved;
+/// the goods-in zone is where supplier deliveries are unloaded (see python/hguard_plan.py).
 Class HGuard.Zone.Zone Extends %Persistent
 {
 
@@ -20,6 +21,9 @@ Property ClimateControlled As %Boolean;
 
 Property CapacityLots As %Integer;
 
+/// Supplier deliveries are unloaded here.
+Property GoodsIn As %Boolean;
+
 Property Description As %String(MAXLEN = 300);
 
 Index ZoneKey On (SiteLocationId, ZoneId) [ Unique ];
@@ -36,7 +40,7 @@ ClassMethod Load(dir As %String = "") As %Status
 			set r = rows.%Get(i), z = ..%New()
 			set z.ZoneId = r.zoneId, z.SiteLocationId = r.siteLocationId, z.Name = r.name
 			set z.DraftFactor = +r.draftFactor, z.BaselineRelativeHumidity = +r.baselineRelativeHumidity
-			set z.ClimateControlled = +r.climateControlled, z.CapacityLots = +r.capacityLots, z.Description = r.description
+			set z.ClimateControlled = +r.climateControlled, z.CapacityLots = +r.capacityLots, z.GoodsIn = +r.goodsIn, z.Description = r.description
 			$$$ThrowOnError(z.%Save())
 		}
 	} catch ex {
@@ -49,11 +53,24 @@ ClassMethod Load(dir As %String = "") As %Status
 ClassMethod AsJSON(site As %String) As %DynamicArray
 {
 	set out = []
-	set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT ZoneId, Name, DraftFactor, BaselineRelativeHumidity, ClimateControlled, CapacityLots, Description FROM HGuard_Zone.Zone WHERE SiteLocationId = ? ORDER BY ZoneId", site)
+	set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT ZoneId, Name, DraftFactor, BaselineRelativeHumidity, ClimateControlled, CapacityLots, GoodsIn, Description FROM HGuard_Zone.Zone WHERE SiteLocationId = ? ORDER BY ZoneId", site)
 	while rs.%Next() {
-		do out.%Push({"zoneId":(rs.ZoneId), "name":(rs.Name), "draftFactor":(+rs.DraftFactor), "baselineRelativeHumidity":(+rs.BaselineRelativeHumidity), "climateControlled":(+rs.ClimateControlled), "capacityLots":(+rs.CapacityLots), "description":(rs.Description)})
+		do out.%Push({"zoneId":(rs.ZoneId), "name":(rs.Name), "draftFactor":(+rs.DraftFactor), "baselineRelativeHumidity":(+rs.BaselineRelativeHumidity), "climateControlled":(+rs.ClimateControlled), "capacityLots":(+rs.CapacityLots), "goodsIn":(+rs.GoodsIn), "description":(rs.Description)})
 	}
 	quit out
+}
+
+/// The zone of a site where supplier deliveries are unloaded, or "".
+ClassMethod GoodsInZone(site As %String) As %String
+{
+	set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT TOP 1 ZoneId FROM HGuard_Zone.Zone WHERE SiteLocationId = ? AND GoodsIn = 1 ORDER BY ZoneId", site)
+	quit $select(rs.%Next():rs.ZoneId, 1:"")
+}
+
+/// True when the site has a zone with this id.
+ClassMethod Exists(site As %String, zone As %String) As %Boolean
+{
+	quit ..ZoneKeyExists(site, zone)
 }
 
 /// Rows of a CSV file with a header row, as a JSON array of objects (values are text).

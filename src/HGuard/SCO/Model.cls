@@ -7,8 +7,9 @@ Include %occInclude
 /// SC.Data.HumidityReading and the Data API path /humidityreadings;</li>
 /// <li>custom object <b>HumidityWindow</b>: one record per damp window, the record the issue KPI
 /// watches (Data API path /humiditywindows);</li>
-/// <li>custom attributes <b>storageZone</b> on ProductInventory (the lot's zone) and
-/// <b>humiditySensitivity</b> and <b>criticalHumidity</b> on Product.</li>
+/// <li>custom attributes <b>storageZone</b> on ProductInventory (the lot's zone),
+/// <b>humiditySensitivity</b> and <b>criticalHumidity</b> on Product, and <b>receivingZone</b> on
+/// SupplyShipmentLine (where a delivery line is to be received).</li>
 /// </ul>
 /// The calls need SCO's REST API, which is only reachable once the container runs (the image build
 /// has no web server), so this runs from the container start hook. Every step checks first and is
@@ -68,7 +69,8 @@ ClassMethod Attributes() As %DynamicArray
 	quit [
 		{"object":"ProductInventory", "body":{"name":"storageZone","dataType":"String","maxLength":16,"required":0,"description":"Warehouse zone of the lot"}},
 		{"object":"Product", "body":{"name":"humiditySensitivity","dataType":"String","maxLength":16,"required":0,"description":"High, Medium or Low sensitivity to damp air"}},
-		{"object":"Product", "body":{"name":"criticalHumidity","dataType":"Numeric","required":0,"description":"Relative humidity in percent above which the item is at risk"}}
+		{"object":"Product", "body":{"name":"criticalHumidity","dataType":"Numeric","required":0,"description":"Relative humidity in percent above which the item is at risk"}},
+		{"object":"SupplyShipmentLine", "body":{"name":"receivingZone","dataType":"String","maxLength":16,"required":0,"description":"Warehouse zone where the line is to be received"}}
 	]
 }
 
@@ -105,27 +107,31 @@ ClassMethod Extend(Output log As %String) As %Status
 }
 
 /// Fill the custom attributes from data/own: product sensitivity always, lot zones only where no
-/// zone is set yet (so lots moved by the shift lead keep their new zone across restarts).
+/// zone is set yet (so lots moved by the shift lead keep their new zone across restarts). Every value
+/// that changes goes through the field-level audit trail (channel Setup).
 ClassMethod LoadOwnData(Output log As %String) As %Status
 {
 	set sc = $$$OK, log = ""
 	try {
 		set dir = ##class(HGuard.Setup).Home()_"data/own/"
+		set context = {"who":"Humidity Guard setup", "channel":"Setup", "reason":"Product humidity sensitivity from the own dataset (data/own/product_humidity.csv)."}
 		set products = ##class(HGuard.Zone.Zone).ReadCsv(dir_"product_humidity.csv"), n = 0
 		for i = 0:1:products.%Size() - 1 {
 			set p = products.%Get(i)
-			set rs = ##class(%SQL.Statement).%ExecDirect(, "UPDATE SC_Data.Product SET humiditySensitivity = ?, criticalHumidity = ? WHERE uid = ?", p.humiditySensitivity, +p.criticalRelativeHumidity, p.productId)
-			if rs.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Product "_p.productId_": SQLCODE "_rs.%SQLCODE_" "_rs.%Message))
-			set n = n + rs.%ROWCOUNT
+			$$$ThrowOnError(##class(HGuard.Audit.Trail).Change("Product", p.productId, "humiditySensitivity", p.humiditySensitivity, "sql", context, .one))
+			set changed = one.changed
+			$$$ThrowOnError(##class(HGuard.Audit.Trail).Change("Product", p.productId, "criticalHumidity", +p.criticalRelativeHumidity, "sql", context, .one))
+			set n = n + (changed || one.changed)
 		}
-		set log = log_n_" products with humidity sensitivity; "
+		set log = log_n_" products given their humidity sensitivity; "
 		set lots = ##class(HGuard.Zone.Zone).ReadCsv(dir_"lot_zones.csv"), n = 0
 		for i = 0:1:lots.%Size() - 1 {
 			set l = lots.%Get(i)
 			continue:l.storageZone=""
-			set rs = ##class(%SQL.Statement).%ExecDirect(, "UPDATE SC_Data.ProductInventory SET storageZone = ? WHERE uid = ? AND storageZone IS NULL", l.storageZone, l.uid)
-			if rs.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Lot "_l.uid_": SQLCODE "_rs.%SQLCODE_" "_rs.%Message))
-			set n = n + rs.%ROWCOUNT
+			continue:##class(HGuard.Audit.Trail).Value("ProductInventory", "storageZone", l.uid)'=""
+			set context.reason = "Initial position from the own dataset (data/own/lot_zones.csv): "_l.rule_"."
+			$$$ThrowOnError(##class(HGuard.Audit.Trail).Change("ProductInventory", l.uid, "storageZone", l.storageZone, "sql", context, .one))
+			set n = n + one.changed
 		}
 		set log = log_n_" lots placed in zones"
 	} catch ex {
@@ -134,12 +140,33 @@ ClassMethod LoadOwnData(Output log As %String) As %Status
 	quit sc
 }
 
-/// Put every lot back in its original zone (the replay's "reset" button and the tests use it).
-ClassMethod ResetLots() As %Status
+/// Start the replay's warehouse again: every lot back in its zone from data/own/lot_zones.csv and no
+/// receiving zone on any delivery line. Each change is recorded in the field-level audit trail
+/// (channel Replay reset, user <var>who</var>).
+ClassMethod ResetLots(who As %String = "", Output log As %String) As %Status
 {
-	set rs = ##class(%SQL.Statement).%ExecDirect(, "UPDATE SC_Data.ProductInventory SET storageZone = NULL")
-	if rs.%SQLCODE < 0 quit $$$ERROR($$$GeneralError, "SQLCODE "_rs.%SQLCODE_" "_rs.%Message)
-	quit ..LoadOwnData()
+	set sc = $$$OK, log = "", moved = 0, cleared = 0
+	try {
+		set context = {"who":(who), "channel":"Replay reset", "reason":"The replay was started again: the lot goes back to its position in the own dataset (data/own/lot_zones.csv)."}
+		set lots = ##class(HGuard.Zone.Zone).ReadCsv(##class(HGuard.Setup).Home()_"data/own/lot_zones.csv")
+		for i = 0:1:lots.%Size() - 1 {
+			set l = lots.%Get(i)
+			continue:l.storageZone=""
+			$$$ThrowOnError(##class(HGuard.Audit.Trail).Change("ProductInventory", l.uid, "storageZone", l.storageZone, "sql", context, .one))
+			set moved = moved + one.changed
+		}
+		set context.reason = "The replay was started again: the delivery line no longer has a receiving zone."
+		set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid FROM SC_Data.SupplyShipmentLine WHERE receivingZone IS NOT NULL")
+		if rs.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "SupplyShipmentLine: SQLCODE "_rs.%SQLCODE_" "_rs.%Message))
+		while rs.%Next() {
+			$$$ThrowOnError(##class(HGuard.Audit.Trail).Change("SupplyShipmentLine", rs.uid, "receivingZone", "", "sql", context, .one))
+			set cleared = cleared + one.changed
+		}
+		set log = moved_" lots moved back; "_cleared_" receiving zones cleared"
+	} catch ex {
+		set sc = ex.AsStatus()
+	}
+	quit sc
 }
 
 ClassMethod Prefix() As %String

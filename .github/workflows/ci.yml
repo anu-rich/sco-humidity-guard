@@ -29,6 +29,9 @@ jobs:
           docker compose version
           python3 --version
 
+      - name: The page's script parses
+        run: node --check web/app.js
+
       - name: Install, exactly as the README says
         run: bash .github/scripts/readme-steps.sh install
 

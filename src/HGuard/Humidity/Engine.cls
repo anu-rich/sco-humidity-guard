@@ -17,8 +17,9 @@ Parameter HOURSBACK = 24;
 /// ... to this many hours after it.
 Parameter HOURSAHEAD = 48;
 
-/// <var>primary</var> and <var>compare</var> are JSON arrays of outdoor points (compare may be "").
-ClassMethod Apply(site As %String, mode As %String, now As %String, primary As %String, source As %String, compare As %String = "", note As %String = "") As %DynamicObject
+/// <var>primary</var> and <var>compare</var> are JSON arrays of outdoor points (compare may be "");
+/// <var>endpoint</var> is the URL the primary values came from.
+ClassMethod Apply(site As %String, mode As %String, now As %String, primary As %String, source As %String, compare As %String = "", note As %String = "", endpoint As %String = "") As %DynamicObject
 {
 	set runId = mode_"-"_$translate($extract(now, 1, 13), "-:", "")_"-"_$increment(^HGuard.State("run"))
 	set from = ##class(HGuard.Humidity.Clock).AddHours(now, -..#HOURSBACK)
@@ -30,7 +31,7 @@ ClassMethod Apply(site As %String, mode As %String, now As %String, primary As %
 	set outlook = {}.%FromJSON(##class(HGuard.Humidity.Py).Outlook(primary, now))
 	set count = ##class(HGuard.Humidity.Readings).Replace(site, now, runId, outdoor, source, second, indoor)
 	set windowUid = ##class(HGuard.Humidity.Windows).Update(site, now, outlook, source)
-	$$$ThrowOnError(##class(HGuard.Humidity.Outlook).Store(site, mode, outlook, source, note, runId, windowUid))
+	$$$ThrowOnError(##class(HGuard.Humidity.Outlook).Store(site, mode, outlook, source, note, runId, windowUid, endpoint))
 	$$$ThrowOnError(..BuildCubes())
 	set ^HGuard.State("poll", site) = $listbuild(mode, now, $horolog, runId)
 	quit {"level":(outlook.level), "readings":(count), "windowUid":(windowUid), "runId":(runId)}

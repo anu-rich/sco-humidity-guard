@@ -1,5 +1,5 @@
 /// Embedded Python bridge to the humidity code in python/ (hguard_weather, hguard_indoor,
-/// hguard_owndata). Every method takes and returns JSON text, so the same Python functions are used
+/// hguard_plan, hguard_owndata). Every method takes and returns JSON text, so the same Python functions are used
 /// here and in the offline tests.
 Class HGuard.Humidity.Py
 {
@@ -44,6 +44,16 @@ ClassMethod ReplayPoints(raw As %String, asOf As %String) As %String [ Language 
     return json.dumps(hguard_owndata.replay_points(raw, asOf))
 }
 
+/// The days of the recorded night that the replay asks Open-Meteo's archive for: {start, end}.
+ClassMethod ReplayRange() As %String [ Language = python ]
+{
+    import json
+    import iris
+    iris.cls('HGuard.Humidity.Py').Path()
+    import hguard_owndata
+    return json.dumps(hguard_owndata.replay_range())
+}
+
 /// The replay cursor's range and starting point for the as-of date: {first, last, start, shiftDays}.
 ClassMethod ReplayTimeline(asOf As %String) As %String [ Language = python ]
 {
@@ -86,6 +96,36 @@ ClassMethod ZonePeaks(readings As %String, start As %String, end As %String) As 
     iris.cls('HGuard.Humidity.Py').Path()
     import hguard_indoor
     return json.dumps(hguard_indoor.zone_peaks(json.loads(readings), start, end))
+}
+
+/// Supplier delivery lines due during a damp window, with the goods-in zone's modelled humidity when
+/// each is due (python/hguard_plan.py). Arguments are JSON except the zone id and the clock.
+ClassMethod Inbound(lines As %String, products As %String, readings As %String, zone As %String, window As %String, now As %String) As %String [ Language = python ]
+{
+    import json
+    import iris
+    iris.cls('HGuard.Humidity.Py').Path()
+    import hguard_plan
+    return json.dumps(hguard_plan.inbound(json.loads(lines), json.loads(products), json.loads(readings), zone, json.loads(window), now))
+}
+
+/// The plan for the climate room's free positions (python/hguard_plan.py).
+ClassMethod Plan(lots As %String, lines As %String, free As %Integer) As %String [ Language = python ]
+{
+    import json
+    import iris
+    iris.cls('HGuard.Humidity.Py').Path()
+    import hguard_plan
+    return json.dumps(hguard_plan.protection_plan(json.loads(lots), [l for l in json.loads(lines) if l.get('atRisk')], int(free)))
+}
+
+/// The local (US Eastern Standard Time) date of a UTC time: "2026-12-14".
+ClassMethod LocalDate(time As %String) As %String [ Language = python ]
+{
+    import iris
+    iris.cls('HGuard.Humidity.Py').Path()
+    import hguard_indoor
+    return hguard_indoor.local_time(time).strftime('%Y-%m-%d')
 }
 
 /// Local (US Eastern Standard Time) text for a UTC time: "Mon 14 Dec 01:00".

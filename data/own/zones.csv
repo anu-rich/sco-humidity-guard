@@ -1,6 +1,6 @@
-zoneId,siteLocationId,name,draftFactor,baselineRelativeHumidity,climateControlled,capacityLots,description
-D1,LOC-WARE-001,Dock staging D1,0.60,45,0,16,Pallet lanes in front of dock doors 1 to 4 where outbound lots wait for the trucks
-D2,LOC-WARE-001,Dock staging D2,0.50,45,0,16,Pallet lanes in front of dock doors 5 to 8 where outbound lots wait for the trucks
-A,LOC-WARE-001,Ambient racks A,0.15,45,0,60,Racks in aisles 1 to 6 behind the staging lanes
-B,LOC-WARE-001,Ambient racks B,0.10,45,0,60,Racks in aisles 7 to 12 at the back of the building
-C,LOC-WARE-001,Climate room C,0.02,40,1,32,Insulated room with its own dehumidifier and a fast roll-up door; chocolate is kept here
+zoneId,siteLocationId,name,draftFactor,baselineRelativeHumidity,climateControlled,capacityLots,goodsIn,description
+D1,LOC-WARE-001,Dock staging D1,0.60,45,0,16,0,Pallet lanes in front of dock doors 1 to 4 where outbound lots wait for the trucks
+D2,LOC-WARE-001,Dock staging D2,0.50,45,0,16,1,Pallet lanes in front of dock doors 5 to 8 where supplier deliveries are unloaded and outbound lots wait for the trucks
+A,LOC-WARE-001,Ambient racks A,0.15,45,0,60,0,Racks in aisles 1 to 6 behind the staging lanes
+B,LOC-WARE-001,Ambient racks B,0.10,45,0,60,0,Racks in aisles 7 to 12 at the back of the building
+C,LOC-WARE-001,Climate room C,0.02,40,1,32,0,Insulated room with its own dehumidifier and a fast roll-up door; chocolate is kept here

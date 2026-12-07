@@ -13,6 +13,8 @@ Include %occInclude
 /// <tr><td>POST /poll</td><td>polls now, through the production</td></tr>
 /// <tr><td>POST /issues/{uid}/decision</td><td>{"option":"A","comment":"..."}: the shift lead's answer,
 /// passed to SCO's completeissueworkflow API</td></tr>
+/// <tr><td>POST /lots/{uid}/zone</td><td>{"zone":"D1","reason":"..."}: move a lot through SCO's Data API,
+/// recorded in the field-level audit trail with the user and the reason</td></tr>
 /// </table>
 Class HGuard.API.Humidity Extends HGuard.API.Base
 {
@@ -28,6 +30,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/mode" Method="PUT" Call="Mode"/>
 <Route Url="/poll" Method="POST" Call="Poll"/>
 <Route Url="/issues/:uid/decision" Method="POST" Call="Decision"/>
+<Route Url="/lots/:uid/zone" Method="POST" Call="MoveLot"/>
 </Routes>
 }
 
@@ -77,7 +80,7 @@ ClassMethod Reset() As %Status
 {
 	set sc = ##class(HGuard.Humidity.Windows).ResetSite(..Site())
 	if $$$ISERR(sc) quit sc
-	set sc = ##class(HGuard.SCO.Model).ResetLots()
+	set sc = ##class(HGuard.SCO.Model).ResetLots($username)
 	if $$$ISERR(sc) quit sc
 	do ##class(HGuard.Humidity.Clock).Reset()
 	quit $$$OK
@@ -108,12 +111,33 @@ ClassMethod Decision(uid As %String) As %Status
 	set issue = ##class(HGuard.Humidity.Analysis).Issue(uid)
 	if issue.uid = "" quit ..Fail(..#HTTP404NOTFOUND, "No SCO issue "_uid)
 	set comment = $select(body.comment '= "":body.comment, 1:"Option "_body.option_" chosen on the Humidity Guard page by "_$username)
+	// the BPL carries out the decision; it records who decided in the audit trail from this note
+	set note = ##class(HGuard.Humidity.IssueNote).For(uid)
+	set note.RequestedBy = $username, note.RequestedOption = body.option, note.Comment = $extract(body.comment, 1, 1000)
+	set sc = note.%Save()
+	if $$$ISERR(sc) quit ..Fail(..#HTTP500INTERNALSERVERERROR, $system.Status.GetErrorText(sc))
 	set code = ##class(HGuard.SCO.Workflow).Decide(uid, body.option, $extract(comment, 1, 1000), .message)
 	set answer = message
 	try { set answer = {}.%FromJSON(message) } catch {}
 	if code = 200 quit ..Reply({"issue":(uid), "option":(body.option), "sco":(answer)})
 	if code = 400 quit ..Fail("409 Conflict", "SCO did not accept the answer yet: "_message_" SCO registers the workflow task with its per-minute task; try again in a minute.")
 	quit ..Fail("502 Bad Gateway", "SCO answered HTTP "_code_": "_message)
+}
+
+/// Move one lot to another zone of the site, through SCO's Data API, with an audit trail entry. A
+/// reason is required: it is what the history shows.
+ClassMethod MoveLot(uid As %String) As %Status
+{
+	set body = ..Body(), site = ..Site()
+	if '$isobject(body) || (body.zone = "") || ($zstrip(body.reason, "<>W") = "") quit ..Fail(..#HTTP400BADREQUEST, "Send {""zone"":""D1"",""reason"":""why the lot moves""}")
+	if '##class(HGuard.Zone.Zone).Exists(site, body.zone) quit ..Fail(..#HTTP400BADREQUEST, "No zone "_body.zone_" at "_site)
+	set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT storageZone FROM SC_Data.ProductInventory WHERE uid = ? AND siteLocationId = ?", uid, site)
+	if 'rs.%Next() quit ..Fail(..#HTTP404NOTFOUND, "No lot "_uid_" at "_site)
+	if (rs.storageZone '= body.zone) && (##class(HGuard.Humidity.Analysis).FreeLots(site, body.zone) < 1) quit ..Fail("409 Conflict", "Zone "_body.zone_" has no free position")
+	set context = {"who":($username), "channel":"Humidity Guard page", "reason":($extract($zstrip(body.reason, "<>W"), 1, 1000))}
+	set sc = ##class(HGuard.Audit.Trail).Change("ProductInventory", uid, "storageZone", body.zone, "api", context, .result)
+	if $$$ISERR(sc) quit ..Fail("502 Bad Gateway", $system.Status.GetErrorText(sc))
+	quit ..Reply({"lot":(uid), "change":(result), "history":(##class(HGuard.Audit.Trail).Changes({"object":"ProductInventory", "uid":(uid)}, 20))})
 }
 
 /// Everything the page shows, in one object.
@@ -132,6 +156,7 @@ ClassMethod Snapshot() As %DynamicObject
 	set out.window = window
 	set out.assessment = ##class(HGuard.Humidity.Analysis).Assess(window)
 	set out.zones = ..Zones(site)
+	set out.movedForDamp = ##class(HGuard.Audit.Trail).MovedForDamp(site)
 	set out.issue = ..CurrentIssue()
 	set out.issues = ..RecentIssues(6)
 	set out.kpis = {"HGuardDampWindowAhead":(..KpiValue("HGuardDampWindowAhead")), "HGuardDampHoursAhead":(..KpiValue("HGuardDampHoursAhead"))}

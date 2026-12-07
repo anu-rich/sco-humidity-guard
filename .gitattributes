@@ -3,10 +3,12 @@
 * text=auto eol=lf
 *.png binary
 *.jpg binary
-# The contest CSV files are kept byte for byte as published (CRLF line endings).
-data/contest/*.csv -text
+# The recorded weather answers are served byte for byte as recorded.
+docker/weather-mock/recordings/*.json -text
 # Third-party files are kept byte for byte as published.
 docker/webgateway/CSP.conf -text
 docker/webgateway/CSP.ini -text
 docker/webgateway/LICENSE -text
 python/LICENSE-sco-workbench -text
+# The contest dataset licence, kept byte for byte (it covers four columns of lot_zones.csv).
+data/own/LICENSE-contest-dataset -text

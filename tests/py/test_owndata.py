@@ -18,10 +18,11 @@ sys.path.insert(0, os.path.join(ROOT, 'python'))
 
 import hguard_indoor as indoor  # noqa: E402
 import hguard_owndata as owndata  # noqa: E402
+import hguard_plan as plan  # noqa: E402
 import hguard_weather as weather  # noqa: E402
 import oracle_humidity as oracle  # noqa: E402
 
-WEATHER = os.path.join(ROOT, 'data', 'weather')
+WEATHER = os.path.join(ROOT, 'docker', 'weather-mock', 'recordings')
 
 
 def read(name):
@@ -33,11 +34,10 @@ class GeneratorTest(unittest.TestCase):
 
     def test_generated_files_are_reproducible(self):
         with tempfile.TemporaryDirectory() as tmp:
-            for folder in ('data/contest', 'data/weather', 'data/own'):
-                shutil.copytree(os.path.join(ROOT, folder), os.path.join(tmp, folder))
+            shutil.copytree(os.path.join(ROOT, 'data', 'own'), os.path.join(tmp, 'data', 'own'))
             for name in ('lot_zones.csv', 'door_activity.csv', 'indoor_model.csv'):
                 os.remove(os.path.join(tmp, 'data', 'own', name))
-            owndata.generate(tmp)
+            owndata.generate(tmp, contest_dir=oracle.contest_dataset.folder(), recordings=WEATHER)
             for name in ('lot_zones.csv', 'door_activity.csv', 'indoor_model.csv'):
                 self.assertTrue(filecmp.cmp(os.path.join(tmp, 'data', 'own', name), os.path.join(ROOT, 'data', 'own', name), shallow=False), name)
 
@@ -120,3 +120,91 @@ class ExposureTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+def replay_night():
+    """The recorded night moved to the replay night, the modelled indoor readings and the damp window."""
+    points = owndata.replay_points(read(owndata.STORM_FILE))
+    readings = indoor.indoor_series(points, owndata.zones())
+    window = weather.outlook(points, '2026-12-14T03:00:00Z')['window']
+    return points, readings, window
+
+
+def contest_rows(name):
+    with open(oracle.contest_dataset.csv_path(name), encoding='utf-8-sig', newline='') as f:
+        return list(csv.DictReader(f))
+
+
+def sco_time(text):
+    """A dataset time the way SCO's Data API gives it: '2026-12-14 09:00:00' -> '2026-12-14T09:00:00Z'."""
+    return text[:10] + 'T' + text[11:13] + ':00:00Z' if text else ''
+
+
+def delivery_lines():
+    """The supply shipment lines to the DC that are not delivered, in the shape HGuard.Humidity.Analysis
+    reads them from SCO."""
+    suppliers = {r['ID']: r['Name'] for r in contest_rows('suppliers.csv')}
+    shipments = {r['ID']: r for r in contest_rows('supplyShipments.csv') if r['DestinationId'] == 'LOC-WARE-001' and not r['DeliveryDate']}
+    out = []
+    for line in contest_rows('supplyShipmentLines.csv'):
+        s = shipments.get(line['ShipmentId'])
+        if s:
+            out.append({'shipmentUid': s['ID'], 'supplierId': s['SupplierId'], 'supplierName': suppliers[s['SupplierId']],
+                        'eta': sco_time(s['ETA']), 'committed': sco_time(s['CommittedDeliveryDate']), 'requested': sco_time(s['RequestedDeliveryDate']),
+                        'lineUid': line['ID'], 'productId': line['ProductId'], 'quantity': float(line['Quantity']), 'receivingZone': ''})
+    return out
+
+
+def lots_on(day):
+    """The lots with their zone and their expiry on a day, as HGuard.Humidity.Analysis.Lots gives them."""
+    with open(os.path.join(ROOT, 'data', 'own', 'lot_zones.csv'), encoding='utf-8', newline='') as f:
+        zones = {r['uid']: r['storageZone'] for r in csv.DictReader(f)}
+    out = []
+    for r in contest_rows('productInventory.csv'):
+        if float(r['Quantity'] or 0) <= 0:
+            continue
+        left, status = oracle.expiry_on(r['ExpirationDate'], day)
+        out.append({'uid': r['id'], 'productId': r['ProductId'], 'quantity': float(r['Quantity']), 'storageZone': zones[r['id']],
+                    'expirationDate': r['ExpirationDate'], 'daysLeft': left, 'expiryStatus': status})
+    return out
+
+
+class PlanTest(unittest.TestCase):
+
+    def test_deliveries_due_in_the_damp_window_agree_with_the_oracle(self):
+        _, readings, window = replay_night()
+        due = plan.inbound(delivery_lines(), owndata.products(), readings, 'D2', window, '2026-12-14T03:00:00Z')
+        expected = oracle.deliveries_due()
+        self.assertEqual([d['lineUid'] for d in due], [d['line'] for d in expected])
+        self.assertEqual([d['hoursLate'] for d in due], [d['hoursLate'] for d in expected])
+        self.assertEqual(sorted(d['lineUid'] for d in due if d['atRisk']), oracle.deliveries_at_risk())
+        self.assertEqual(len({d['shipmentUid'] for d in due}), 7)
+        self.assertEqual(len({d['shipmentUid'] for d in due if d['hoursLate'] > 0}), 3, 'three deliveries late against the committed date')
+        self.assertEqual(sorted(d['productId'] for d in due if d['atRisk']), ['PART004', 'PART005'])
+
+    def test_no_delivery_is_due_once_its_hour_has_passed(self):
+        _, readings, window = replay_night()
+        due = plan.inbound(delivery_lines(), owndata.products(), readings, 'D2', window, '2026-12-14T10:00:00Z')
+        self.assertEqual(due, [])
+
+    def test_plan_order_agrees_with_the_oracle(self):
+        _, readings, window = replay_night()
+        lots = indoor.exposure(lots_on(oracle.window_date()), owndata.products(), readings, window)
+        self.assertEqual({l['uid']: (l['daysLeft'], l['expiryStatus']) for l in lots}, oracle.lots_at_risk_expiry())
+        due = plan.inbound(delivery_lines(), owndata.products(), readings, 'D2', window, '2026-12-14T03:00:00Z')
+        result = plan.protection_plan(lots, [d for d in due if d['atRisk']], 6)
+        self.assertEqual([i['uid'] for i in result['protect']], oracle.protection_order())
+        self.assertEqual((result['freeBefore'], result['freeAfter'], result['uncovered'], result['expired']), (6, 1, [], []))
+        self.assertEqual(result['protect'][-1]['expiryStatus'], 'TooSoonToShip', 'the lot too close to expiry to ship comes last')
+
+    def test_plan_rules(self):
+        def lot(uid, status, sensitivity='High', quantity=10, reaches='2026-12-14T09:00:00Z'):
+            return {'uid': uid, 'productId': 'P', 'productName': uid, 'quantity': quantity, 'zoneId': 'D1', 'sensitivity': sensitivity,
+                    'reachesAt': reaches, 'expiryStatus': status, 'daysLeft': {'Expired': -1, 'TooSoonToShip': 5}.get(status, 40)}
+        lots = [lot('soon', 'TooSoonToShip', quantity=500), lot('gone', 'Expired', quantity=900), lot('medium', 'OkToShip', 'Medium'),
+                lot('late-risk', 'OkToShip', reaches='2026-12-14T12:00:00Z'), lot('big', 'OkToShip', quantity=50), lot('small', 'OkToShip', quantity=5)]
+        result = plan.protection_plan(lots, [], 3)
+        self.assertEqual([i['uid'] for i in result['protect']], ['big', 'small', 'medium'])
+        self.assertEqual([i['uid'] for i in result['uncovered']], ['late-risk', 'soon'])
+        self.assertEqual([i['uid'] for i in result['expired']], ['gone'], 'an expired lot never gets a position')
+        self.assertEqual(plan.protection_plan(lots, [], 0)['protect'], [])

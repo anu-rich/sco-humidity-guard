@@ -9,7 +9,7 @@ import unittest
 
 import client
 import oracle
-from client import API, APP, BASE, SCO, call
+from client import API, APP, BASE, SCO, WEATHER_MOCK, call
 
 
 class ApplicationTest(unittest.TestCase):
@@ -54,6 +54,38 @@ class ApplicationTest(unittest.TestCase):
         for name, count in expected.items():
             self.assertEqual(by_file[name]['rows'], count, name)
         self.assertEqual(body['rows'], 30938)
+
+    def test_dataset_was_downloaded_and_checked(self):
+        status, _, body = call('GET', API + '/dataset')
+        self.assertEqual(status, 200, body)
+        source = body['source']
+        self.assertEqual(source['repository'], 'https://github.com/isc-chlangle/sc-developer-contest-setup')
+        self.assertEqual(source['commit'], '90f15b90705043aab2cd79092db925acc3604a62')
+        self.assertEqual((source['files'], source['filesMatchingSha256']), (18, 18))
+
+    def test_weather_mock_answers_on_the_docker_host(self):
+        status, _, body = call('GET', WEATHER_MOCK + '/mock/health', auth=False)
+        self.assertEqual(status, 200, body)
+        self.assertEqual(body['service'], 'weather-mock')
+        self.assertIn('open-meteo-archive-2016-12-03-to-06.json', body['recordings'])
+        status, _, body = call('GET', WEATHER_MOCK + '/v1/forecast?latitude=40.26407&longitude=-76.79541&hourly=relative_humidity_2m', auth=False)
+        self.assertEqual(status, 200, body)
+        self.assertEqual(len(body['hourly']['time']), 96)
+
+    def test_audit_trail_api(self):
+        status, _, body = call('GET', API + '/audit/fields')
+        self.assertEqual(status, 200, body)
+        watched = {(f['object'], f['field']) for f in body if f['enabled'] and f['available']}
+        self.assertIn(('ProductInventory', 'storageZone'), watched)
+        self.assertIn(('SupplyShipmentLine', 'receivingZone'), watched)
+        status, _, body = call('GET', API + '/audit/changes?object=ProductInventory&field=storageZone&limit=500')
+        self.assertEqual(status, 200, body)
+        initial = [c for c in body['changes'] if c['channel'] == 'Setup']
+        self.assertEqual(len(initial), 119, 'each lot in stock got its initial zone from the own dataset, recorded')
+        status, _, body = call('PUT', API + '/audit/fields', {'object': 'Product', 'field': 'noSuchField'})
+        self.assertEqual(status, 400, body)
+        status, _, body = call('GET', API + '/audit/changes?limit=lots')
+        self.assertEqual(status, 400, body)
 
     def test_sco_data_api_answers_with_the_documented_account(self):
         status, _, body = call('GET', SCO + '/scdata/v1/backend-version')

@@ -1,13 +1,19 @@
 """Expected values computed straight from the contest CSV files, independently of the application.
 
 The tests compare what the running application reports (through its REST API and SCO's) with
-these numbers. Nothing here imports the application's own code.
+these numbers. Nothing here imports the application's own code. The CSV files are the contest
+dataset as data/contest/contest_dataset.py downloads it (pinned commit, SHA-256 checked).
 """
 import csv
 import datetime
 import os
+import sys
 
-DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'data', 'contest')
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')
+sys.path.insert(0, os.path.join(ROOT, 'data', 'contest'))
+import contest_dataset  # noqa: E402
+
+DATA = contest_dataset.folder()
 SHIP_WINDOW_DAYS = 21
 
 

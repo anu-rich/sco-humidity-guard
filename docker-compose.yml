@@ -1,5 +1,6 @@
 # Humidity Guard: InterSystems Supply Chain Orchestrator Community Edition with the
-# CrunchCo contest dataset and this application, behind the InterSystems Web Gateway.
+# CrunchCo contest dataset and this application, behind the InterSystems Web Gateway, and a
+# weather mock that serves recorded Open-Meteo and NWS answers over HTTP.
 #
 #   docker compose up -d --build --wait     build, start, and wait until ready
 #   docker compose down                     stop and remove (the next start is fresh)
@@ -9,8 +10,25 @@
 #   HUMIDITY_MODE     replay (default: a real humid, rainy night, recorded), fixture (a recorded forecast) or live
 #   WEB_PORT          host port of the web server (default 52773)
 #   SUPERSERVER_PORT  host port of the IRIS superserver, for JDBC/ODBC tools (default 1972)
+#   WEATHER_PORT      host port of the weather mock, on 127.0.0.1 only (default 8773)
 
 services:
+  weather-mock:
+    # Answers at the Open-Meteo and api.weather.gov paths with recorded responses (docker/weather-mock).
+    # The replay and fixture modes get their weather from here, over HTTP, from outside IRIS.
+    build: docker/weather-mock
+    image: hguard-weather-mock:latest
+    hostname: weather-mock
+    init: true
+    ports:
+      - "127.0.0.1:${WEATHER_PORT:-8773}:8080"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/mock/health', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+
   sco:
     build: .
     image: hguard-sco:latest
@@ -24,6 +42,9 @@ services:
       - "${SUPERSERVER_PORT:-1972}:1972"
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    depends_on:
+      weather-mock:
+        condition: service_healthy
     healthcheck:
       # Healthy once the start hook has finished and IRIS is running.
       test: ["CMD-SHELL", "test -f /tmp/hguard-ready && iris qlist IRIS | grep -q running"]

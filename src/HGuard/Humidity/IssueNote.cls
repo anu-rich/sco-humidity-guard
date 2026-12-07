@@ -12,6 +12,14 @@ Property SiteId As %String(MAXLEN = 64);
 /// The analysis as JSON (see <method>HGuard.Humidity.Analysis.Analyze</method>).
 Property Analysis As %String(MAXLEN = "");
 
+/// The user who answered on the Humidity Guard page, the option and the comment, recorded before the
+/// page asks SCO to complete the workflow task (SCO's task answer does not carry the page user).
+Property RequestedBy As %String(MAXLEN = 128);
+
+Property RequestedOption As %String(MAXLEN = 20);
+
+Property Comment As %String(MAXLEN = 1000);
+
 /// A, B, C or the action that ended the task.
 Property Decision As %String(MAXLEN = 50);
 
@@ -39,7 +47,7 @@ ClassMethod Get(issueUid As %String) As %DynamicObject
 {
 	set note = ..IssueKeyOpen(issueUid)
 	if '$isobject(note) quit {}
-	set out = {"issueUid":(note.IssueUid), "windowUid":(note.WindowUid), "siteId":(note.SiteId), "decision":(note.Decision), "decidedBy":(note.DecidedBy), "decidedAt":(note.DecidedAt), "outcome":(note.Outcome)}
+	set out = {"issueUid":(note.IssueUid), "windowUid":(note.WindowUid), "siteId":(note.SiteId), "decision":(note.Decision), "decidedBy":(note.DecidedBy), "decidedAt":(note.DecidedAt), "comment":(note.Comment), "outcome":(note.Outcome)}
 	set out.analysis = $select(note.Analysis = "":{}, 1:{}.%FromJSON(note.Analysis))
 	set out.moves = $select(note.Moves = "":[], 1:[].%FromJSON(note.Moves))
 	quit out

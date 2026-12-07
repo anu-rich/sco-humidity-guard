@@ -16,6 +16,35 @@ Method TestEveryFileLoaded()
 	do $$$AssertEquals(total, 30938, "the contest files hold 30,938 data rows")
 }
 
+Method TestFilesWereDownloadedAndMatchTheManifest()
+{
+	set manifest = ##class(HGuard.Data.Download).Manifest()
+	do $$$AssertEquals(manifest.commit, "90f15b90705043aab2cd79092db925acc3604a62", "pinned commit")
+	set checks = ##class(HGuard.Data.Download).Check()
+	do $$$AssertEquals(checks.%Size(), 18, "17 CSV files and the licence")
+	for i = 0:1:checks.%Size() - 1 {
+		do $$$AssertTrue(checks.%Get(i).ok, checks.%Get(i).file_" matches its SHA-256")
+	}
+	// the module does not ship the data: the source folder of the module has only the manifest
+	set root = $get(^HGuard.Config("root"))
+	do $$$AssertNotTrue(##class(%File).Exists(root_"data/contest/productInventory.csv"), "no contest CSV in the module source")
+}
+
+Method TestDownloadProblemsAreReported()
+{
+	set file = {"path":"dataset/carriers.csv", "bytes":101, "sha256":"d695064972435872dfd46cdd3e29888eba22b99d1dc3c247952b970f65859d34"}
+	set path = ##class(%File).TempFilename("csv")
+	// a commit that does not exist
+	set why = ##class(HGuard.Data.Download).Fetch("https://raw.githubusercontent.com/isc-chlangle/sc-developer-contest-setup/0000000000000000000000000000000000000000/dataset/carriers.csv", file, path)
+	do $$$AssertEquals(why, "HTTP 404", "a missing file is reported with its HTTP status")
+	// the right file with a wrong hash in the manifest
+	set file.sha256 = "0000000000000000000000000000000000000000000000000000000000000000"
+	set why = ##class(HGuard.Data.Download).Fetch("https://raw.githubusercontent.com/isc-chlangle/sc-developer-contest-setup/90f15b90705043aab2cd79092db925acc3604a62/dataset/carriers.csv", file, path)
+	do $$$AssertTrue(why [ "does not match", "a changed file is refused: "_why)
+	do $$$AssertNotTrue(##class(%File).Exists(path) && (##class(%File).GetFileSize(path) > 0), "nothing is written for a refused file")
+	do ##class(%File).Delete(path)
+}
+
 Method TestDeliveryDateFillsActualArrival()
 {
 	// SCO's shipment cubes read actualTimeOfArrival, so DeliveryDate fills both columns

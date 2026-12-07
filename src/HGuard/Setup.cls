@@ -3,16 +3,19 @@ Include %occInclude
 /// Installation and runtime entry points of the application.
 /// <ul>
 /// <li><method>Activate</method>: run by IPM after the module is compiled (and by the Docker installer
-/// if IPM cannot be installed). Copies the web, Python, KPI, dashboard and data files, creates the web
-/// application, enables Analytics on the namespace's CSP application, loads the contest dataset and
-/// the warehouse zones, builds the cubes, creates the shift lead's workflow role and the TLS client
-/// configuration for the weather services, and schedules the as-of refresh task. Running it again is
-/// harmless.</li>
+/// if IPM cannot be installed). Copies the web, Python, KPI, dashboard and own data files, creates the
+/// web application, enables Analytics on the namespace's CSP application, creates the TLS client
+/// configuration, downloads the contest dataset from its setup repository (pinned commit, SHA-256 per
+/// file) and loads it, loads the warehouse zones, builds the cubes, creates the shift lead's workflow
+/// role and the default watches of the field-level audit trail, and schedules the as-of refresh task.
+/// Running it again is harmless.</li>
 /// <li><method>AfterStart</method>: run by the container each time it starts, once SCO's REST API
 /// answers. Applies AS_OF_DATE and HUMIDITY_MODE, extends SCO's data model through the Data Model API
-/// (custom objects HumidityReading and HumidityWindow, custom attributes), compiles the classes that
-/// use them (the DTL and the two humidity cubes), adds the hosts to the SCO production, runs the first
-/// humidity poll, deploys the Business KPIs and the IRIS BI dashboard, then marks the container ready.</li>
+/// (custom objects HumidityReading and HumidityWindow, custom attributes), fills the custom attributes
+/// from the own dataset (through the audit trail), compiles the classes that use the custom objects
+/// (the DTL and the two humidity cubes), adds the hosts to the SCO production, runs the first humidity
+/// poll (from the weather mock or, in live mode, the real services), deploys the Business KPIs and the
+/// IRIS BI dashboard, then marks the container ready.</li>
 /// <li><method>RunTests</method>: the ObjectScript unit tests, for people and CI.</li>
 /// <li><method>Verify</method>: checks an installation, one line per check.</li>
 /// </ul>
@@ -54,8 +57,10 @@ ClassMethod Activate(root As %String = "", verbose As %Boolean = 1) As %Status
 		do ..Step("Files copied to "_..Home(), ..CopyFiles(root), verbose)
 		do ..Step("Web application "_..#WEBAPP, ..WebApplication(), verbose)
 		do ..Step("Analytics enabled on /csp/"_$zconvert($namespace, "L"), ..EnableAnalytics(), verbose)
+		do ..Step("TLS client configuration "_..#TLSCONFIG, ..TLSConfiguration(), verbose)
 		set loadedNow = 0
 		if verbose write "Transaction level: ", $tlevel, !
+		do ..Step("Contest dataset downloaded and checked (data/contest/dataset.json)", ##class(HGuard.Data.Download).Run(, verbose), verbose)
 		do ..Step("Contest dataset", ##class(HGuard.Data.Loader).Load(, .loadedNow, verbose), verbose)
 		if loadedNow && $tlevel {
 			// zpm "load" runs this step inside a transaction. SCO's per-minute task synchronises SCO's
@@ -70,7 +75,7 @@ ClassMethod Activate(root As %String = "", verbose As %Boolean = 1) As %Status
 		do ..Step("Daily as-of refresh task", ..ScheduleTask(), verbose)
 		do ..Step("Warehouse zones (data/own/zones.csv)", ##class(HGuard.Zone.Zone).Load(), verbose)
 		do ..Step("Workflow role "_##class(HGuard.SCO.Workflow).#ROLE, ##class(HGuard.SCO.Workflow).EnsureRole(), verbose)
-		do ..Step("TLS client configuration "_..#TLSCONFIG, ..TLSConfiguration(), verbose)
+		do ..Step("Field-level audit trail: default watches", ##class(HGuard.Audit.Watch).EnsureDefaults(), verbose)
 		if $get(^HGuard.Config("humidity", "mode")) = "" set ^HGuard.Config("humidity", "mode") = "replay"
 	} catch ex {
 		set sc = ex.AsStatus()
@@ -137,6 +142,7 @@ ClassMethod AfterStart() As %Status
 		set log = ""
 		do ..Step("SCO data model extended", ##class(HGuard.SCO.Model).Extend(.log), 1)
 		write "  ", log, !
+		do ..Step("Field-level audit trail: default watches", ##class(HGuard.Audit.Watch).EnsureDefaults(), 1)
 		do ..Step("Own dataset in SCO", ##class(HGuard.SCO.Model).LoadOwnData(.log), 1)
 		write "  ", log, !
 		do ..Step("Classes on the custom objects compiled", ..CompileRuntime(), 1)
@@ -232,6 +238,9 @@ ClassMethod Verify() As %Status
 	// dataset
 	set state = ##class(HGuard.API.V1).DatasetState()
 	do ..Check("dataset loaded", state.loaded, state.rows_" of "_state.expected_" rows", .failed)
+	set files = ##class(HGuard.Data.Download).Check(), good = 0
+	for i = 0:1:files.%Size() - 1 { set:files.%Get(i).ok good = good + 1 }
+	do ..Check("dataset files match dataset.json (SHA-256)", (good = files.%Size()) && (good > 0), good_" of "_files.%Size()_" files", .failed)
 	// as-of cube versus SQL
 	set facts = "", sc = $$$OK
 	try {
@@ -256,16 +265,19 @@ ClassMethod Verify() As %Status
 	quit $$$OK
 }
 
-/// Copy web/, python/, kpi/ and data/contest/ from the source folder to <method>Home</method>.
+/// Copy web/, python/, kpi/, dfi/, data/contest/ (the dataset manifest; the dataset itself is
+/// downloaded), data/own/ and src-runtime/ from the source folder to <method>Home</method>. No weather
+/// data is copied: the weather comes over HTTP, from the weather mock or the real services.
 ClassMethod CopyFiles(root As %String) As %Status
 {
 	set home = ..Home()
-	for dir = "web", "python", "kpi", "dfi", "data/contest", "data/own", "data/weather", "src-runtime" {
+	for dir = "web", "python", "kpi", "dfi", "data/contest", "data/own", "src-runtime" {
 		set from = ##class(%File).NormalizeDirectory(root_dir)
 		set to = ##class(%File).NormalizeDirectory(home_dir)
 		if (from = to) || '##class(%File).DirectoryExists(from) continue
-		do ##class(%File).RemoveDirectoryTree(to)
-		if '##class(%File).CreateDirectoryChain(to) return $$$ERROR($$$GeneralError, "Cannot create "_to)
+		// the downloaded dataset stays where it is (it is checked by SHA-256 before it is used)
+		if dir '= "data/contest" do ##class(%File).RemoveDirectoryTree(to)
+		if '##class(%File).DirectoryExists(to) && '##class(%File).CreateDirectoryChain(to) return $$$ERROR($$$GeneralError, "Cannot create "_to)
 		if '##class(%File).CopyDir(from, to, 1) return $$$ERROR($$$GeneralError, "Cannot copy "_from_" to "_to)
 	}
 	quit $$$OK

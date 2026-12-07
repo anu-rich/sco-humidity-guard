@@ -1,5 +1,6 @@
 /// Humidity Guard inside IRIS: SCO data model extension, production, workflow role, DTL, cubes,
-/// and the Embedded Python rules on the recorded humid night.
+/// the weather coming from the weather mock over HTTP, and the Embedded Python rules on the recorded
+/// humid night.
 Class HGuard.Test.HumidityTest Extends %UnitTest.TestCase
 {
 
@@ -8,7 +9,7 @@ Method TestCustomObjectsAndAttributes()
 	for cls = "SC.Data.HumidityReading", "SC.Data.HumidityWindow" {
 		do $$$AssertTrue(##class(%Dictionary.CompiledClass).%ExistsId(cls), cls_" was created through SCO's Data Model API")
 	}
-	for prop = "SC.Data.ProductInventory||storageZone", "SC.Data.Product||humiditySensitivity", "SC.Data.Product||criticalHumidity" {
+	for prop = "SC.Data.ProductInventory||storageZone", "SC.Data.Product||humiditySensitivity", "SC.Data.Product||criticalHumidity", "SC.Data.SupplyShipmentLine||receivingZone" {
 		do $$$AssertTrue(##class(%Dictionary.CompiledProperty).%ExistsId(prop), prop_" custom attribute")
 	}
 	set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS n FROM SC_Data.ProductInventory WHERE storageZone IS NOT NULL")
@@ -33,6 +34,35 @@ Method TestProductionHasTheHosts()
 		}
 		do $$$AssertTrue(enabled, $list(spec, 1)_" is enabled")
 	}
+}
+
+Method TestWeatherComesFromOutsideIRIS()
+{
+	// no recorded weather inside IRIS: the module copies none, and the image leaves the recordings out
+	set home = ##class(HGuard.Setup).Home()
+	do $$$AssertNotTrue(##class(%File).DirectoryExists(home_"data/weather"), "no data/weather folder in IRIS")
+	do $$$AssertNotTrue(##class(%File).DirectoryExists("/home/irisowner/app/docker/weather-mock"), "the weather recordings are not in the IRIS image")
+	do $$$AssertNotTrue(##class(%Dictionary.CompiledClass).%ExistsId("HGuard.Weather.Files"), "no class reads weather files")
+	// the mock items of the production point at the weather-mock container, over HTTP
+	do ##class(Ens.Director).GetProductionStatus(.name, .state)
+	set production = ##class(Ens.Config.Production).%OpenId(name)
+	for item = "HGuard Open-Meteo Mock", "HGuard NWS Mock" {
+		set server = "", tls = "unset"
+		for i = 1:1:production.Items.Count() {
+			set it = production.Items.GetAt(i)
+			continue:it.Name'=item
+			for j = 1:1:it.Settings.Count() {
+				set setting = it.Settings.GetAt(j)
+				if setting.Name = "HTTPServer" set server = setting.Value
+				if setting.Name = "SSLConfig" set tls = setting.Value
+			}
+		}
+		do $$$AssertEquals(server, ##class(HGuard.SCO.Production).MockHost(), item_" calls the weather mock")
+		do $$$AssertEquals(tls, "unset", item_" uses plain HTTP inside the compose network")
+	}
+	// the outlook says where the values came from
+	set outlook = ##class(HGuard.Humidity.Outlook).Get(##class(HGuard.Setup).#SITE)
+	do $$$AssertTrue(outlook.endpoint [ ("http://"_##class(HGuard.SCO.Production).MockHost()_":"), "the last poll fetched from the weather mock: "_outlook.endpoint)
 }
 
 Method TestWorkflowRole()
@@ -62,6 +92,7 @@ Method TestDTLIntoTheCustomObject()
 Method TestRecordedNightRulesInPython()
 {
 	set raw = ..RecordedNight()
+	do $$$AssertTrue(raw [ "relative_humidity_2m", "the weather mock answers at the archive path")
 	set points = ##class(HGuard.Humidity.Py).ReplayPoints(raw, "2026-12-11")
 	set outlook = {}.%FromJSON(##class(HGuard.Humidity.Py).Outlook(points, "2026-12-14T03:00:00Z"))
 	do $$$AssertEquals(outlook.level, "High", "Sunday 22:00 EST")
@@ -94,12 +125,16 @@ Method TestClockArithmetic()
 	do $$$AssertEquals(##class(HGuard.Humidity.Clock).Normalize("soon"), "")
 }
 
+/// The recorded night, asked from the weather mock at Open-Meteo's archive path, as the replay asks it.
 ClassMethod RecordedNight() As %String
 {
-	set stream = ##class(%Stream.FileCharacter).%New()
-	set stream.TranslateTable = "UTF8"
-	do stream.LinkToFile(##class(HGuard.Setup).Home()_"data/weather/open-meteo-archive-2016-12-03-to-06.json")
-	quit stream.Read(1000000)
+	set request = ##class(%Net.HttpRequest).%New()
+	set request.Server = ##class(HGuard.SCO.Production).MockHost(), request.Port = ##class(HGuard.SCO.Production).MockPort()
+	set request.UserAgent = "sco-humidity-guard-tests", request.Timeout = 30
+	set sc = request.Get("/v1/archive?latitude=40.26407&longitude=-76.79541&start_date=2016-12-03&end_date=2016-12-06&hourly=relative_humidity_2m,temperature_2m,dew_point_2m&timezone=GMT")
+	if $$$ISERR(sc) || (request.HttpResponse.StatusCode '= 200) quit ""
+	set data = request.HttpResponse.Data
+	quit $select($isobject(data):data.Read(1000000), 1:data)
 }
 
 }

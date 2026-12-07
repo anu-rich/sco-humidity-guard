@@ -1,0 +1,60 @@
+name: video
+
+# Manual: install as the README says, then record Sam's Monday morning in the application's own page
+# with a headless browser, with short captions drawn on the page, and upload it as an H.264 mp4
+# (artifact demo-video) plus a few still frames to check the captions (artifact demo-video-frames).
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  video:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install, exactly as the README says
+        run: bash .github/scripts/readme-steps.sh install
+
+      - name: Headless browser and ffmpeg
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet playwright==1.48.0
+          "$RUNNER_TEMP/venv/bin/python" -m playwright install --with-deps chromium
+          command -v ffmpeg || { sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg; }
+          ffmpeg -version | head -n 1
+
+      - name: Record Sam's Monday morning
+        run: '"$RUNNER_TEMP/venv/bin/python" .github/scripts/video.py "$RUNNER_TEMP/video"'
+
+      - name: Encode and check (H.264, 1280x720, no audio, at most 9 MB, under 5 minutes)
+        run: bash .github/scripts/encode-video.sh "$RUNNER_TEMP/video/raw.webm" "$RUNNER_TEMP/out"
+
+      - name: Upload the video
+        uses: actions/upload-artifact@v4
+        with:
+          name: demo-video
+          path: ${{ runner.temp }}/out/humidity-guard-demo.mp4
+          retention-days: 30
+
+      - name: Upload still frames
+        uses: actions/upload-artifact@v4
+        with:
+          name: demo-video-frames
+          path: ${{ runner.temp }}/out/frames
+          retention-days: 7
+
+      - name: Collect container logs
+        if: failure()
+        run: bash .github/scripts/collect-logs.sh "$RUNNER_TEMP/logs"
+
+      - name: Upload logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: video-logs-${{ github.run_number }}
+          path: ${{ runner.temp }}/logs
+          retention-days: 3

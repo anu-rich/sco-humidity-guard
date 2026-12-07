@@ -10,6 +10,8 @@ Include %occInclude
 /// <tr><td>GET /inventory/expiry[?asOf=YYYY-MM-DD]</td><td>lots and units by expiry status</td></tr>
 /// <tr><td>GET /python[?asOf=YYYY-MM-DD]</td><td>Embedded Python facts and a shelf-life summary computed in Python</td></tr>
 /// <tr><td>/humidity/...</td><td>the humidity product, see <class>HGuard.API.Humidity</class></td></tr>
+/// <tr><td>/audit/...</td><td>the field-level audit trail, see <class>HGuard.API.Audit</class></td></tr>
+/// <tr><td>/feed/...</td><td>the weather feed's health and the production's errors by type, see <class>HGuard.API.Feed</class></td></tr>
 /// </table>
 Class HGuard.API.V1 Extends HGuard.API.Base
 {
@@ -25,6 +27,9 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/python" Method="GET" Call="Python"/>
 <Route Url="/humidity" Method="GET" Call="HGuard.API.Humidity:State"/>
 <Map Prefix="/humidity" Forward="HGuard.API.Humidity"/>
+<Map Prefix="/audit" Forward="HGuard.API.Audit"/>
+<Route Url="/feed" Method="GET" Call="HGuard.API.Feed:State"/>
+<Map Prefix="/feed" Forward="HGuard.API.Feed"/>
 </Routes>
 }
 
@@ -141,6 +146,12 @@ ClassMethod DatasetState(Output tables As %DynamicArray) As %DynamicObject
 	}
 	set state = {"rows":(rows), "expected":(expected)}
 	do state.%Set("loaded", complete && (expected > 0), "boolean")
+	// where the files came from, and whether they still match the manifest
+	try {
+		set manifest = ##class(HGuard.Data.Download).Manifest(), checks = ##class(HGuard.Data.Download).Check(), good = 0
+		for i = 0:1:checks.%Size() - 1 { set:checks.%Get(i).ok good = good + 1 }
+		set state.source = {"repository":(manifest.repository), "commit":(manifest.commit), "files":(checks.%Size()), "filesMatchingSha256":(good)}
+	} catch {}
 	quit state
 }
 

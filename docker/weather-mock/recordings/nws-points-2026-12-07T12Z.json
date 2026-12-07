@@ -1,0 +1,112 @@
+{
+    "@context": [
+        "https://geojson.org/geojson-ld/geojson-context.jsonld",
+        {
+            "@version": "1.1",
+            "wx": "https://api.weather.gov/ontology#",
+            "s": "https://schema.org/",
+            "geo": "http://www.opengis.net/ont/geosparql#",
+            "unit": "http://codes.wmo.int/common/unit/",
+            "@vocab": "https://api.weather.gov/ontology#",
+            "geometry": {
+                "@id": "s:GeoCoordinates",
+                "@type": "geo:wktLiteral"
+            },
+            "city": "s:addressLocality",
+            "state": "s:addressRegion",
+            "distance": {
+                "@id": "s:Distance",
+                "@type": "s:QuantitativeValue"
+            },
+            "bearing": {
+                "@type": "s:QuantitativeValue"
+            },
+            "value": {
+                "@id": "s:value"
+            },
+            "unitCode": {
+                "@id": "s:unitCode",
+                "@type": "@id"
+            },
+            "forecastOffice": {
+                "@type": "@id"
+            },
+            "forecastGridData": {
+                "@type": "@id"
+            },
+            "publicZone": {
+                "@type": "@id"
+            },
+            "county": {
+                "@type": "@id"
+            }
+        }
+    ],
+    "id": "https://api.weather.gov/points/40.2641,-76.7954",
+    "type": "Feature",
+    "geometry": {
+        "type": "Point",
+        "coordinates": [
+            -76.7954,
+            40.2641
+        ]
+    },
+    "properties": {
+        "@id": "https://api.weather.gov/points/40.2641,-76.7954",
+        "@type": "wx:Point",
+        "cwa": "CTP",
+        "type": "land",
+        "forecastOffice": "https://api.weather.gov/offices/CTP",
+        "gridId": "CTP",
+        "gridX": 109,
+        "gridY": 38,
+        "forecast": "https://api.weather.gov/gridpoints/CTP/109,38/forecast",
+        "forecastHourly": "https://api.weather.gov/gridpoints/CTP/109,38/forecast/hourly",
+        "forecastGridData": "https://api.weather.gov/gridpoints/CTP/109,38",
+        "observationStations": "https://api.weather.gov/gridpoints/CTP/109,38/stations",
+        "relativeLocation": {
+            "type": "Feature",
+            "geometry": {
+                "type": "Point",
+                "coordinates": [
+                    -76.7984303,
+                    40.2652512
+                ]
+            },
+            "properties": {
+                "city": "Lawnton",
+                "state": "PA",
+                "distance": {
+                    "unitCode": "wmoUnit:m",
+                    "value": 0
+                },
+                "bearing": {
+                    "unitCode": "wmoUnit:degree_(angle)",
+                    "value": 0
+                }
+            }
+        },
+        "forecastZone": "https://api.weather.gov/zones/forecast/PAZ057",
+        "county": "https://api.weather.gov/zones/county/PAC043",
+        "fireWeatherZone": "https://api.weather.gov/zones/fire/PAZ057",
+        "timeZone": "America/New_York",
+        "radarStation": "KCCX",
+        "astronomicalData": {
+            "sunrise": "2026-12-07T07:16:22-05:00",
+            "sunset": "2026-12-07T16:41:03-05:00",
+            "transit": "2026-12-07T11:58:43-05:00",
+            "civilTwilightBegin": "2026-12-07T06:46:04-05:00",
+            "civilTwilightEnd": "2026-12-07T17:11:22-05:00",
+            "nauticalTwilightBegin": "2026-12-07T06:12:05-05:00",
+            "nauticalTwilightEnd": "2026-12-07T17:45:20-05:00",
+            "astronomicalTwilightBegin": "2026-12-07T05:39:09-05:00",
+            "astronomicalTwilightEnd": "2026-12-07T18:18:16-05:00"
+        },
+        "nwr": {
+            "transmitter": "WXL40",
+            "sameCode": "042043",
+            "areaBroadcast": "https://api.weather.gov/radio/WXL40/broadcast",
+            "pointBroadcast": "https://api.weather.gov/points/40.2641,-76.7954/radio"
+        }
+    }
+}
