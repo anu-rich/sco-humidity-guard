@@ -13,6 +13,7 @@ is on record.
 - It meets Sam's other two problems where its own data does: lots at risk are weighed with their expiry, and supplier deliveries due in the damp window are flagged, late ones marked. It does not rate suppliers or pick lots for orders.
 - The weather comes from outside IRIS, over HTTP: a weather-mock container serves recorded Open-Meteo and NWS answers (a real humid, rainy night at the DC, 4–5 Dec 2016); live mode calls the real services.
 - One command starts SCO Community Edition, the weather mock and the application with the contest dataset; open http://localhost:52773/hguard/ and log in as `superuser` / `SYS`.
+- Demo video (3:33, recorded automatically from the running application, captions, no voice-over): https://youtu.be/fD51o4SBDZE
 
 ## Contents
 
@@ -401,8 +402,9 @@ The technology bonuses this entry claims, with the names and points of the conte
 | Build Your Own Dataset | 3 | `data/own/`: the warehouse zones (draft factors, capacities, the climate room and the goods-in lane), loaded into the application's zone table at install (`HGuard.Zone.Zone`), and the products' humidity sensitivity and the lot positions, written into SCO custom attributes at container start (`HGuard.SCO.Model`); the analysis uses all three; the generator also writes the dock door activity and the indoor humidity modelled (not measured) for the replayed night, which the tests check; see its README |
 | Implement an InterSystems Community Idea | 4 | [DPI-I-978 "Audit Trail History at the Field Level"](https://ideas.intersystems.com/ideas/DPI-I-978): `HGuard.Audit.*`, the page's *Field history*, `/hguard/api/v1/audit`; see [Community Idea](#community-idea-field-level-audit-trail-dpi-i-978) and steps 3 to 5 of [Sam's Monday](#sams-monday-in-5-minutes) |
 | Find a Bug in Supply Chain Orchestrator | 3 | reported by this entry's author, each with steps to reproduce: first, [sco-bug-reports#45](https://github.com/intersystems-community/sco-bug-reports/issues/45) (closeissue answers 200 for a comment over 512 characters, but the issue stays open); second, [sco-bug-reports#49](https://github.com/intersystems-community/sco-bug-reports/issues/49) (an inactive issue KPI still raises and closes issues) |
+| Video | 3 | [demo of Sam's Monday morning on YouTube](https://youtu.be/fD51o4SBDZE), 3:33, recorded from the running application |
 
-Total: 15 points.
+Total: 18 points.
 
 ## Architecture
 
