@@ -392,19 +392,26 @@ python3 -m unittest discover -s tests/py -v
 
 ## Bonus table
 
-The technology bonuses this entry claims, with the names and points of the contest's
-[technology bonus post](https://community.intersystems.com/post/technology-bonuses-intersystems-programming-contest-holiday-rush-supply-chain).
+The technology bonuses this entry claims, in the Bonus Table template the organizers posted in the
+comments to the contest's [technology bonus post](https://community.intersystems.com/post/technology-bonuses-intersystems-programming-contest-holiday-rush-supply-chain): a + in *Added* marks a claimed bonus,
+and *Proof* says where to see it.
 
-| Bonus | Points | Where to see it |
-|---|---:|---|
-| Docker Container Usage | 2 | `docker-compose.yml` (SCO, the Web Gateway and the weather mock), `Dockerfile`, `docker/`; the commands are in [Install](#install), and [Sam's Monday in 5 minutes](#sams-monday-in-5-minutes) walks through a warehouse task |
-| Embedded Python | 3 | run inside IRIS by `HGuard.Humidity.Py`: `python/hguard_weather.py` (Open-Meteo and NWS parsing, outlook rule), `python/hguard_indoor.py` (indoor model, lots at risk), `python/hguard_plan.py` (deliveries due in the damp window, the climate-room plan) and the replay helpers in `python/hguard_owndata.py`; `python/hguard_feed.py` (the production's errors per error pattern), run by `HGuard.Feed.Health`; and `python/hguard_dataset.py` (contest dataset mapping), run by `HGuard.Data.Loader` |
-| Build Your Own Dataset | 3 | `data/own/`: the warehouse zones (draft factors, capacities, the climate room and the goods-in lane), loaded into the application's zone table at install (`HGuard.Zone.Zone`), and the products' humidity sensitivity and the lot positions, written into SCO custom attributes at container start (`HGuard.SCO.Model`); the analysis uses all three; the generator also writes the dock door activity and the indoor humidity modelled (not measured) for the replayed night, which the tests check; see its README |
-| Implement an InterSystems Community Idea | 4 | [DPI-I-978 "Audit Trail History at the Field Level"](https://ideas.intersystems.com/ideas/DPI-I-978): `HGuard.Audit.*`, the page's *Field history*, `/hguard/api/v1/audit`; see [Community Idea](#community-idea-field-level-audit-trail-dpi-i-978) and steps 3 to 5 of [Sam's Monday](#sams-monday-in-5-minutes) |
-| Find a Bug in Supply Chain Orchestrator | 3 | reported by this entry's author, each with steps to reproduce: first, [sco-bug-reports#45](https://github.com/intersystems-community/sco-bug-reports/issues/45) (closeissue answers 200 for a comment over 512 characters, but the issue stays open); second, [sco-bug-reports#49](https://github.com/intersystems-community/sco-bug-reports/issues/49) (an inactive issue KPI still raises and closes issues) |
-| Video | 3 | [demo of Sam's Monday morning on YouTube](https://youtu.be/fD51o4SBDZE), 3:33, recorded from the running application |
+| Bonus Title | Proof | Added |
+|---|---|:---:|
+| Build Your Own Dataset | `data/own/`: the warehouse zones (draft factors, capacities, the climate room and the goods-in lane), loaded into the application's zone table at install (`HGuard.Zone.Zone`), and the products' humidity sensitivity and the lot positions, written into SCO custom attributes at container start (`HGuard.SCO.Model`); the analysis uses all three; the generator also writes the dock door activity and the indoor humidity modelled (not measured) for the replayed night, which the tests check; see its README | + |
+| Business Intelligence Visualization |  |  |
+| Embedded Python | run inside IRIS by `HGuard.Humidity.Py`: `python/hguard_weather.py` (Open-Meteo and NWS parsing, outlook rule), `python/hguard_indoor.py` (indoor model, lots at risk), `python/hguard_plan.py` (deliveries due in the damp window, the climate-room plan) and the replay helpers in `python/hguard_owndata.py`; `python/hguard_feed.py` (the production's errors per error pattern), run by `HGuard.Feed.Health`; and `python/hguard_dataset.py` (contest dataset mapping), run by `HGuard.Data.Loader` | + |
+| Docker Container Usage | `docker-compose.yml` (SCO, the Web Gateway and the weather mock), `Dockerfile`, `docker/`; the commands are in [Install](#install), and [Sam's Monday in 5 minutes](#sams-monday-in-5-minutes) walks through a warehouse task | + |
+| IPM Package Deployment |  |  |
+| Online Demo |  |  |
+| Implement an InterSystems Community Idea | [DPI-I-978 "Audit Trail History at the Field Level"](https://ideas.intersystems.com/ideas/DPI-I-978): `HGuard.Audit.*`, the page's *Field history*, `/hguard/api/v1/audit`; see [Community Idea](#community-idea-field-level-audit-trail-dpi-i-978) and steps 3 to 5 of [Sam's Monday](#sams-monday-in-5-minutes) | + |
+| Find a Bug in Supply Chain Orchestrator | reported by this entry's author, each with steps to reproduce: first, [sco-bug-reports#45](https://github.com/intersystems-community/sco-bug-reports/issues/45) (closeissue answers 200 for a comment over 512 characters, but the issue stays open); second, [sco-bug-reports#49](https://github.com/intersystems-community/sco-bug-reports/issues/49) (an inactive issue KPI still raises and closes issues) | + |
+| Complete the Survey |  |  |
+| First Article on Developer Community |  |  |
+| Second Article on Developer Community |  |  |
+| Video | [demo of Sam's Monday morning on YouTube](https://youtu.be/fD51o4SBDZE), 3:33, recorded from the running application | + |
 
-Total: 18 points.
+Total: 18 points (Build Your Own Dataset 3, Embedded Python 3, Docker Container Usage 2, Implement an InterSystems Community Idea 4, Find a Bug in Supply Chain Orchestrator 3, Video 3).
 
 ## Architecture
 
