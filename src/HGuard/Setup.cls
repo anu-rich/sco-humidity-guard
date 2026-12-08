@@ -24,7 +24,7 @@ Class HGuard.Setup
 
 Parameter APPNAME = "sco-humidity-guard";
 
-Parameter VERSION = "0.1.0";
+Parameter VERSION = "1.1.0";
 
 /// The web application with the status page (/ui/) and the REST API (/api/v1/).
 Parameter WEBAPP = "/hguard";
