@@ -85,6 +85,17 @@ What happens on the way:
 To stop: `docker compose down`; the next `docker compose up -d --wait` starts fresh. To keep the state
 between runs, use `docker compose stop` and `docker compose start`.
 
+### From the community IPM registry
+
+Version 1.1.0 is on the community IPM registry (pm.community.intersystems.com). In the `SC` namespace of an SCO 2026.1 instance, with IPM installed in `%SYS` and `zpm "enable -community"` run in `SC`:
+
+```
+SC> zpm "install sco-humidity-guard"
+SC> do ##class(HGuard.Setup).AfterStart()
+```
+
+`AfterStart` is the work of the container start hook; it calls SCO's REST API, at `http://webgateway` as `superuser`/`SYS` unless `SCO_REST_BASE`, `SCO_API_USER` and `SCO_API_PASSWORD` say otherwise, so the predefined passwords must not be expired. The install step needs an SCO instance whose SC_Data holds no other data. The install step downloads the contest dataset from GitHub. The `ipm-registry` workflow does exactly this in a fresh SCO container and then runs the README's checks ([run 48264644084](https://github.com/anu-rich/sco-humidity-guard/actions/runs/48264644084)); `ipm-package` checks the package on every push.
+
 ## Open
 
 <!-- ci:urls -->
@@ -402,7 +413,7 @@ and *Proof* says where to see it.
 | Business Intelligence Visualization |  |  |
 | Embedded Python | run inside IRIS by `HGuard.Humidity.Py`: `python/hguard_weather.py` (Open-Meteo and NWS parsing, outlook rule), `python/hguard_indoor.py` (indoor model, lots at risk), `python/hguard_plan.py` (deliveries due in the damp window, the climate-room plan) and the replay helpers in `python/hguard_owndata.py`; `python/hguard_feed.py` (the production's errors per error pattern), run by `HGuard.Feed.Health`; and `python/hguard_dataset.py` (contest dataset mapping), run by `HGuard.Data.Loader` | + |
 | Docker Container Usage | `docker-compose.yml` (SCO, the Web Gateway and the weather mock), `Dockerfile`, `docker/`; the commands are in [Install](#install), and [Sam's Monday in 5 minutes](#sams-monday-in-5-minutes) walks through a warehouse task | + |
-| IPM Package Deployment |  |  |
+| IPM Package Deployment | `zpm "install sco-humidity-guard"` from the community IPM registry (version 1.1.0), then `do ##class(HGuard.Setup).AfterStart()`; installed into a fresh SCO container and checked by the `ipm-registry` workflow ([run 48264644084](https://github.com/anu-rich/sco-humidity-guard/actions/runs/48264644084)); see [IPM](#from-the-community-ipm-registry) | + |
 | Online Demo |  |  |
 | Implement an InterSystems Community Idea | [DPI-I-978 "Audit Trail History at the Field Level"](https://ideas.intersystems.com/ideas/DPI-I-978): `HGuard.Audit.*`, the page's *Field history*, `/hguard/api/v1/audit`; see [Community Idea](#community-idea-field-level-audit-trail-dpi-i-978) and steps 3 to 5 of [Sam's Monday](#sams-monday-in-5-minutes) | + |
 | Find a Bug in Supply Chain Orchestrator | reported by this entry's author, each with steps to reproduce: first, [sco-bug-reports#45](https://github.com/intersystems-community/sco-bug-reports/issues/45) (closeissue answers 200 for a comment over 512 characters, but the issue stays open); second, [sco-bug-reports#49](https://github.com/intersystems-community/sco-bug-reports/issues/49) (an inactive issue KPI still raises and closes issues) | + |
@@ -411,7 +422,7 @@ and *Proof* says where to see it.
 | Second Article on Developer Community |  |  |
 | Video | [demo of Sam's Monday morning on YouTube](https://youtu.be/fD51o4SBDZE), 3:33, recorded from the running application | + |
 
-Total: 19 points (Build Your Own Dataset 3, Embedded Python 3, Docker Container Usage 2, Implement an InterSystems Community Idea 4, Find a Bug in Supply Chain Orchestrator 3, Complete the Survey 1, Video 3).
+Total: 21 points (Build Your Own Dataset 3, Embedded Python 3, Docker Container Usage 2, IPM Package Deployment 2, Implement an InterSystems Community Idea 4, Find a Bug in Supply Chain Orchestrator 3, Complete the Survey 1, Video 3).
 
 ## Architecture
 
