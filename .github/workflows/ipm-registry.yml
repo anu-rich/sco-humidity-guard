@@ -22,7 +22,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
-      COMPOSE_FILE: docker-compose.yml:.github/ipm/compose.yml
+      COMPOSE_FILE: docker-compose.yml:.github/ipm/compose.yml:.github/ipm/compose-community.yml
       # install-package.sh installs from this registry in place of the stand-in
       IPM_REGISTRY: https://pm.community.intersystems.com/
     steps:
@@ -34,7 +34,7 @@ jobs:
           echo "SCO_IMAGE=$(sed -n 's/^ARG SCO_IMAGE=//p' Dockerfile)" >> "$GITHUB_ENV"
           mkdir -p "$RUNNER_TEMP/readme-run" && pwd > "$RUNNER_TEMP/readme-run/cwd"
 
-      - name: No package of our own (the stand-in registry gets an empty folder and is not used)
+      - name: No package of our own (the registry stand-in does not run: compose-community.yml)
         run: mkdir -p "$IPM_DIST"
 
       - name: Install from the community IPM registry into a fresh SCO container, with zpm install

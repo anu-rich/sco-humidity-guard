@@ -1,0 +1,7 @@
+# Override for .github/workflows/ipm-registry.yml, on top of docker-compose.yml and .github/ipm/compose.yml:
+# zpm "install" uses the community IPM registry there, so the registry stand-in does not run.
+services:
+  sco:
+    depends_on: !reset []
+  ipm-registry:
+    profiles: ["stand-in"]

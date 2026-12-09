@@ -14,7 +14,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 : "${IPM_DIST:?set IPM_DIST to the folder that holds the package}"
-export COMPOSE_FILE=docker-compose.yml:.github/ipm/compose.yml
+export COMPOSE_FILE=${COMPOSE_FILE:-docker-compose.yml:.github/ipm/compose.yml}
 SCO_IMAGE=${SCO_IMAGE:-$(sed -n 's/^ARG SCO_IMAGE=//p' Dockerfile)}
 export SCO_IMAGE IPM_DIST
 name=$(sed -n 's:.*<Name>\(.*\)</Name>.*:\1:p' module.xml | head -n 1)

@@ -10,7 +10,7 @@ set sc = $system.OBJ.LoadStream(request.HttpResponse.Data, "c-d") write "IPM ins
 if '##class(%Dictionary.CompiledClass).%ExistsId("%IPM.Main") write "IPM is NOT installed", ! do $system.Process.Terminate($job, 1)
 zn "SC"
 set sc = ##class(%IPM.Main).Shell("enable -community") if 'sc write "zpm enable FAILED: ", $system.Status.GetErrorText(sc), ! do $system.Process.Terminate($job, 1)
-write !, "== The only repository: the registry stand-in at ", registry, !
+write !, "== The only repository: ", registry, !
 set sc = ##class(%IPM.Main).Shell("config set analytics 0")
 set sc = ##class(%IPM.Main).Shell("repo -delete-all") if 'sc write "zpm repo -delete-all FAILED: ", $system.Status.GetErrorText(sc), ! do $system.Process.Terminate($job, 1)
 set sc = ##class(%IPM.Main).Shell("repo -r -n ipm-check -url "_registry) if 'sc write "zpm repo FAILED: ", $system.Status.GetErrorText(sc), ! do $system.Process.Terminate($job, 1)
