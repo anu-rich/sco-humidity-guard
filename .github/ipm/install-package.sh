@@ -9,6 +9,8 @@
 #   - tests/ is copied into the installed module's folder, where <package>.Setup.RunTests() looks for it,
 #     when the package does not carry it (IPM's Package phase leaves the unit tests out).
 # Usage: IPM_DIST=<folder> .github/ipm/install-package.sh
+# With IPM_REGISTRY=<url> set, zpm "install" uses that registry in place of the stand-in (ipm-registry.yml:
+# the community registry, https://pm.community.intersystems.com/).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 : "${IPM_DIST:?set IPM_DIST to the folder that holds the package}"
@@ -39,7 +41,7 @@ echo "== The SCO container has none of the repository's files (/home/irisowner/a
 docker compose exec -T sco sh -c 'ls -d /home/irisowner/app 2>&1; ls /usr/irissys/ipm 2>&1; true'
 
 docker compose exec -T -e IPM_MODULE="$name" -e IPM_APP="$app" -e IPM_VERSION="$ipm" \
-  -e IPM_REGISTRY=http://ipm-registry:8080/ sco iris session IRIS -U SC < .github/ipm/install.script
+  -e IPM_REGISTRY="${IPM_REGISTRY:-http://ipm-registry:8080/}" sco iris session IRIS -U SC < .github/ipm/install.script
 
 root=$(docker compose exec -T sco cat /tmp/ipm-module-root)
 echo "== The installed module's folder, $root (the package, unpacked by IPM):"

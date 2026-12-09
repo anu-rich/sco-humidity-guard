@@ -1,0 +1,62 @@
+name: ipm-registry
+
+# Installs this module from the community IPM registry (pm.community.intersystems.com), where Open Exchange
+# publishes it, into a fresh SCO container that has none of this repository's files, then gives the installed
+# application the same checks as ipm-package.yml and ci.yml: every URL of the README answers, and the README's
+# test commands pass. It is ipm-package.yml with the real registry in place of the stand-in
+# (.github/ipm/install-package.sh with IPM_REGISTRY set). Started by hand once a version is published there.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ipm-registry-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  registry-install-test:
+    name: community-registry
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      COMPOSE_FILE: docker-compose.yml:.github/ipm/compose.yml
+      # install-package.sh installs from this registry in place of the stand-in
+      IPM_REGISTRY: https://pm.community.intersystems.com/
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Settings
+        run: |
+          echo "IPM_DIST=$RUNNER_TEMP/ipm-dist" >> "$GITHUB_ENV"
+          echo "SCO_IMAGE=$(sed -n 's/^ARG SCO_IMAGE=//p' Dockerfile)" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/readme-run" && pwd > "$RUNNER_TEMP/readme-run/cwd"
+
+      - name: No package of our own (the stand-in registry gets an empty folder and is not used)
+        run: mkdir -p "$IPM_DIST"
+
+      - name: Install from the community IPM registry into a fresh SCO container, with zpm install
+        id: install
+        run: bash .github/ipm/install-package.sh
+
+      - name: Every URL in the README answers
+        if: always() && steps.install.outcome == 'success'
+        run: bash .github/scripts/readme-steps.sh urls
+
+      - name: Run the tests, exactly as the README says
+        if: always() && steps.install.outcome == 'success'
+        run: bash .github/scripts/readme-steps.sh test
+
+      - name: Collect container logs
+        if: always()
+        run: bash .github/scripts/collect-logs.sh "$RUNNER_TEMP/logs"
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs-community-registry-${{ github.run_number }}
+          path: ${{ runner.temp }}/logs
+          retention-days: 7
