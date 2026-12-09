@@ -34,7 +34,7 @@ jobs:
           echo "SCO_IMAGE=$(sed -n 's/^ARG SCO_IMAGE=//p' Dockerfile)" >> "$GITHUB_ENV"
           mkdir -p "$RUNNER_TEMP/readme-run" && pwd > "$RUNNER_TEMP/readme-run/cwd"
 
-      - name: No package of our own (the registry stand-in does not run: compose-community.yml)
+      - name: No package of our own; the registry stand-in does not run (compose-community.yml)
         run: mkdir -p "$IPM_DIST"
 
       - name: Install from the community IPM registry into a fresh SCO container, with zpm install
