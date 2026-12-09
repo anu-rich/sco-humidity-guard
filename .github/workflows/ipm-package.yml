@@ -1,0 +1,92 @@
+name: ipm-package
+
+# The IPM package check, on fresh GitHub-hosted runners, for the module's package in both forms it can have
+# on the community IPM registry:
+#   ipm-package          built with IPM the way zpm "publish" builds it: a clean copy of the commit is loaded
+#                        into SCO with zpm "load", then IPM's Package phase writes the .tgz;
+#   repository-archive   the repository's archive, the way the registry builds a package from a GitHub
+#                        repository (the form of the packages Open Exchange has published there).
+# For each (.github/ipm/):
+#   1. build-package.sh builds the package from the commit;
+#   2. check-package.sh: the package carries every file the install step copies;
+#   3. install-package.sh: a fresh SCO container with none of this repository's files installs it with
+#      zpm "install" from a stand-in for the community IPM registry, then runs the start hook's work;
+#   4. the installed application gets the same checks as the Docker install in ci.yml: every URL of the
+#      README answers, and the README's test commands pass.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ipm-package-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package-install-test:
+    name: ${{ matrix.package }}
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [ipm-package, repository-archive]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      COMPOSE_FILE: docker-compose.yml:.github/ipm/compose.yml
+      # The folders HGuard.Setup.Activate copies from the module's folder (CopyFiles), besides the manifest
+      # and the licence.
+      PACKAGE_MUST_HAVE: >-
+        module.xml LICENSE README.md
+        web/ python/ kpi/ dfi/ data/contest/ data/own/ src-runtime/
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Settings
+        run: |
+          echo "IPM_DIST=$RUNNER_TEMP/ipm-dist" >> "$GITHUB_ENV"
+          echo "SCO_IMAGE=$(sed -n 's/^ARG SCO_IMAGE=//p' Dockerfile)" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/readme-run" && pwd > "$RUNNER_TEMP/readme-run/cwd"
+
+      - name: Build the package (${{ matrix.package }})
+        id: package
+        run: bash .github/ipm/build-package.sh ${{ matrix.package }}
+
+      - name: The package carries every file the install copies
+        if: always() && steps.package.outcome == 'success'
+        run: bash .github/ipm/check-package.sh $PACKAGE_MUST_HAVE
+
+      - name: Install from the package into a fresh SCO container, with zpm install from a registry
+        id: install
+        if: always() && steps.package.outcome == 'success'
+        run: bash .github/ipm/install-package.sh
+
+      - name: Every URL in the README answers
+        if: always() && steps.install.outcome == 'success'
+        run: bash .github/scripts/readme-steps.sh urls
+
+      - name: Run the tests, exactly as the README says
+        if: always() && steps.install.outcome == 'success'
+        run: bash .github/scripts/readme-steps.sh test
+
+      - name: Upload the package
+        if: always() && steps.package.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.package }}-${{ github.run_number }}
+          path: ${{ env.IPM_DIST }}
+          retention-days: 14
+
+      - name: Collect container logs
+        if: always()
+        run: bash .github/scripts/collect-logs.sh "$RUNNER_TEMP/logs"
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs-${{ matrix.package }}-${{ github.run_number }}
+          path: ${{ runner.temp }}/logs
+          retention-days: 7

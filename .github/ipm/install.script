@@ -1,0 +1,31 @@
+set module = $system.Util.GetEnviron("IPM_MODULE"), app = $system.Util.GetEnviron("IPM_APP"), ipm = $system.Util.GetEnviron("IPM_VERSION"), registry = $system.Util.GetEnviron("IPM_REGISTRY")
+if (module = "") || (app = "") || (ipm = "") || (registry = "") write "IPM_MODULE, IPM_APP, IPM_VERSION and IPM_REGISTRY must be set", ! do $system.Process.Terminate($job, 1)
+write !, "== IPM ", ipm, " in %SYS, enabled in ", $namespace, " (as the image build installs it)", !
+zn "%SYS"
+set sc = ##class(Security.Users).UnExpireUserPasswords("*", .count) write "predefined accounts un-expired: ", +$get(count), !
+if '##class(Security.SSLConfigs).Exists("ipm-check") set sc = ##class(Security.SSLConfigs).Create("ipm-check")
+set request = ##class(%Net.HttpRequest).%New(), request.Server = "pm.community.intersystems.com", request.Https = 1, request.SSLConfiguration = "ipm-check", request.Timeout = 120
+set sc = request.Get("/packages/zpm/"_ipm_"/installer") if 'sc || (request.HttpResponse.StatusCode '= 200) write "IPM installer download FAILED", ! do $system.Process.Terminate($job, 1)
+set sc = $system.OBJ.LoadStream(request.HttpResponse.Data, "c-d") write "IPM installer: ", $select(sc:"OK", 1:$system.Status.GetErrorText(sc)), !
+if '##class(%Dictionary.CompiledClass).%ExistsId("%IPM.Main") write "IPM is NOT installed", ! do $system.Process.Terminate($job, 1)
+zn "SC"
+set sc = ##class(%IPM.Main).Shell("enable -community") if 'sc write "zpm enable FAILED: ", $system.Status.GetErrorText(sc), ! do $system.Process.Terminate($job, 1)
+write !, "== The only repository: the registry stand-in at ", registry, !
+set sc = ##class(%IPM.Main).Shell("config set analytics 0")
+set sc = ##class(%IPM.Main).Shell("repo -delete-all") if 'sc write "zpm repo -delete-all FAILED: ", $system.Status.GetErrorText(sc), ! do $system.Process.Terminate($job, 1)
+set sc = ##class(%IPM.Main).Shell("repo -r -n ipm-check -url "_registry) if 'sc write "zpm repo FAILED: ", $system.Status.GetErrorText(sc), ! do $system.Process.Terminate($job, 1)
+set sc = ##class(%IPM.Main).Shell("repo -list")
+set sc = ##class(%IPM.Main).Shell("search "_module_" -d")
+write !, "== zpm ""install ", module, """", !
+set sc = ##class(%IPM.Main).Shell("install "_module_" -v") if 'sc write !, "zpm install FAILED: ", $system.Status.GetErrorText(sc), ! do $system.Process.Terminate($job, 1)
+set mod = ##class(%IPM.Storage.Module).NameOpen(module) if '$isobject(mod) write "the module ", module, " is NOT registered with IPM", ! do $system.Process.Terminate($job, 1)
+write !, "IPM module ", mod.Name, " ", mod.VersionString, " from repository ", mod.Repository, ", folder ", mod.Root, ", developer mode ", +mod.DeveloperMode, !
+if mod.Repository '= "ipm-check" write "the module was NOT installed from the registry stand-in", ! do $system.Process.Terminate($job, 1)
+set file = ##class(%Stream.FileCharacter).%New(), sc = file.LinkToFile("/tmp/ipm-module-root") set sc = file.Write(mod.Root) set sc = file.%Save()
+write !, "== ", app, ".Setup.FinishInstall and Verify (the image build runs them after zpm ""load"")", !
+set sc = $classmethod(app_".Setup", "FinishInstall", 1) if 'sc write "FinishInstall FAILED: ", $system.Status.GetErrorText(sc), ! do $system.Process.Terminate($job, 1)
+set sc = $classmethod(app_".Setup", "Verify") if 'sc write "Verify FAILED: ", $system.Status.GetErrorText(sc), ! do $system.Process.Terminate($job, 1)
+write !, "== ", app, ".Setup.AfterStart (the container start hook runs it)", !
+set sc = $classmethod(app_".Setup", "AfterStart") if 'sc write "AfterStart FAILED: ", $system.Status.GetErrorText(sc), ! do $system.Process.Terminate($job, 1)
+write !, "== ", module, " installed from its IPM package", !
+halt

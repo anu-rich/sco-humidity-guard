@@ -13,6 +13,14 @@
       <Packaging>module</Packaging>
       <SourcesRoot>src</SourcesRoot>
       <Resource Name="HGuard.PKG"/>
+      <!-- Folders that HGuard.Setup.Activate copies from the module's folder: listed so that the IPM package carries them -->
+      <Resource Name="/web/"/>
+      <Resource Name="/python/"/>
+      <Resource Name="/kpi/"/>
+      <Resource Name="/dfi/"/>
+      <Resource Name="/data/contest/"/>
+      <Resource Name="/data/own/"/>
+      <Resource Name="/src-runtime/"/>
       <UnitTest Name="/tests" Package="HGuard.Test" Phase="test"/>
       <Invoke Class="HGuard.Setup" Method="Activate" Phase="Activate" When="After">
         <Arg>${root}</Arg>

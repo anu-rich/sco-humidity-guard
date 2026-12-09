@@ -1,0 +1,30 @@
+# Override of docker-compose.yml for the IPM package check (.github/workflows/ipm-package.yml):
+#   COMPOSE_FILE=docker-compose.yml:.github/ipm/compose.yml
+# The sco service runs the plain SCO image, with none of this repository's files: the application gets into
+# it only through zpm "install" from ipm-registry, a stand-in for the community IPM registry that serves the
+# package in $IPM_DIST (built by .github/ipm/build-package.sh). .github/ipm/install-package.sh does the
+# install; the other services are the same as for the Docker install.
+services:
+  sco:
+    image: ${SCO_IMAGE:?set SCO_IMAGE to the SCO image of the Dockerfile}
+    build: !reset null
+    command: !reset null
+    depends_on:
+      - ipm-registry
+    healthcheck:
+      # the install from the package and the start hook's work run after the container has started
+      start_period: 1200s
+
+  ipm-registry:
+    image: python:3.12-slim
+    hostname: ipm-registry
+    command: ["python", "-u", "/registry/registry.py", "/packages", "8080"]
+    volumes:
+      - ./.github/ipm/registry.py:/registry/registry.py:ro
+      - ${IPM_DIST:?set IPM_DIST to the folder that holds the package}:/packages:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/_ping', timeout=5)"]
+      interval: 5s
+      timeout: 10s
+      retries: 6
+      start_period: 30s
