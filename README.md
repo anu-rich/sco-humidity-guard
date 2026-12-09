@@ -406,12 +406,12 @@ and *Proof* says where to see it.
 | Online Demo |  |  |
 | Implement an InterSystems Community Idea | [DPI-I-978 "Audit Trail History at the Field Level"](https://ideas.intersystems.com/ideas/DPI-I-978): `HGuard.Audit.*`, the page's *Field history*, `/hguard/api/v1/audit`; see [Community Idea](#community-idea-field-level-audit-trail-dpi-i-978) and steps 3 to 5 of [Sam's Monday](#sams-monday-in-5-minutes) | + |
 | Find a Bug in Supply Chain Orchestrator | reported by this entry's author, each with steps to reproduce: first, [sco-bug-reports#45](https://github.com/intersystems-community/sco-bug-reports/issues/45) (closeissue answers 200 for a comment over 512 characters, but the issue stays open); second, [sco-bug-reports#49](https://github.com/intersystems-community/sco-bug-reports/issues/49) (an inactive issue KPI still raises and closes issues) | + |
-| Complete the Survey |  |  |
+| Complete the Survey | the contest's participant questionnaire, answered for this project on 2026-12-09 | + |
 | First Article on Developer Community |  |  |
 | Second Article on Developer Community |  |  |
 | Video | [demo of Sam's Monday morning on YouTube](https://youtu.be/fD51o4SBDZE), 3:33, recorded from the running application | + |
 
-Total: 18 points (Build Your Own Dataset 3, Embedded Python 3, Docker Container Usage 2, Implement an InterSystems Community Idea 4, Find a Bug in Supply Chain Orchestrator 3, Video 3).
+Total: 19 points (Build Your Own Dataset 3, Embedded Python 3, Docker Container Usage 2, Implement an InterSystems Community Idea 4, Find a Bug in Supply Chain Orchestrator 3, Complete the Survey 1, Video 3).
 
 ## Architecture
 
