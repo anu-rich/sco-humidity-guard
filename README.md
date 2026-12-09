@@ -14,6 +14,7 @@ is on record.
 - The weather comes from outside IRIS, over HTTP: a weather-mock container serves recorded Open-Meteo and NWS answers (a real humid, rainy night at the DC, 4–5 Dec 2016); live mode calls the real services.
 - One command starts SCO Community Edition, the weather mock and the application with the contest dataset; open http://localhost:52773/hguard/ and log in as `superuser` / `SYS`.
 - Demo video (3:33, recorded automatically from the running application, captions, no voice-over): https://youtu.be/fD51o4SBDZE
+- Online demo, nothing to install and no login: https://humidity-guard.developer.iris-cloud.app/ (InterSystems Developer Cloud; one shared story that starts over by itself after 15 quiet minutes).
 
 ## Contents
 
@@ -414,7 +415,7 @@ and *Proof* says where to see it.
 | Embedded Python | run inside IRIS by `HGuard.Humidity.Py`: `python/hguard_weather.py` (Open-Meteo and NWS parsing, outlook rule), `python/hguard_indoor.py` (indoor model, lots at risk), `python/hguard_plan.py` (deliveries due in the damp window, the climate-room plan) and the replay helpers in `python/hguard_owndata.py`; `python/hguard_feed.py` (the production's errors per error pattern), run by `HGuard.Feed.Health`; and `python/hguard_dataset.py` (contest dataset mapping), run by `HGuard.Data.Loader` | + |
 | Docker Container Usage | `docker-compose.yml` (SCO, the Web Gateway and the weather mock), `Dockerfile`, `docker/`; the commands are in [Install](#install), and [Sam's Monday in 5 minutes](#sams-monday-in-5-minutes) walks through a warehouse task | + |
 | IPM Package Deployment | `zpm "install sco-humidity-guard"` from the community IPM registry (version 1.1.0), then `do ##class(HGuard.Setup).AfterStart()`; installed into a fresh SCO container and checked by the `ipm-registry` workflow ([run 48264644084](https://github.com/anu-rich/sco-humidity-guard/actions/runs/48264644084)); see [IPM](#from-the-community-ipm-registry) | + |
-| Online Demo |  |  |
+| Online Demo | https://humidity-guard.developer.iris-cloud.app/ on InterSystems Developer Cloud, no login: the whole story with the page's own buttons (move the clock, decide as the shift lead, watch SCO close the issue), as one shared story that starts over by itself after 15 quiet minutes; the IRIS BI dashboard and the Workflow inbox are shown as pictures | + |
 | Implement an InterSystems Community Idea | [DPI-I-978 "Audit Trail History at the Field Level"](https://ideas.intersystems.com/ideas/DPI-I-978): `HGuard.Audit.*`, the page's *Field history*, `/hguard/api/v1/audit`; see [Community Idea](#community-idea-field-level-audit-trail-dpi-i-978) and steps 3 to 5 of [Sam's Monday](#sams-monday-in-5-minutes) | + |
 | Find a Bug in Supply Chain Orchestrator | reported by this entry's author, each with steps to reproduce: first, [sco-bug-reports#45](https://github.com/intersystems-community/sco-bug-reports/issues/45) (closeissue answers 200 for a comment over 512 characters, but the issue stays open); second, [sco-bug-reports#49](https://github.com/intersystems-community/sco-bug-reports/issues/49) (an inactive issue KPI still raises and closes issues) | + |
 | Complete the Survey | the contest's participant questionnaire, answered for this project on 2026-12-09 | + |
@@ -422,7 +423,7 @@ and *Proof* says where to see it.
 | Second Article on Developer Community |  |  |
 | Video | [demo of Sam's Monday morning on YouTube](https://youtu.be/fD51o4SBDZE), 3:33, recorded from the running application | + |
 
-Total: 21 points (Build Your Own Dataset 3, Embedded Python 3, Docker Container Usage 2, IPM Package Deployment 2, Implement an InterSystems Community Idea 4, Find a Bug in Supply Chain Orchestrator 3, Complete the Survey 1, Video 3).
+Total: 23 points (Build Your Own Dataset 3, Embedded Python 3, Docker Container Usage 2, IPM Package Deployment 2, Online Demo 2, Implement an InterSystems Community Idea 4, Find a Bug in Supply Chain Orchestrator 3, Complete the Survey 1, Video 3).
 
 ## Architecture
 
