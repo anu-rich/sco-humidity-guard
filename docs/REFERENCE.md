@@ -151,11 +151,12 @@ Only live mode looks at the real clock.
   demo, written in `data/own/product_humidity.csv`.
 - **Expiry of a lot at risk**: counted on the date of the damp window by the application's expiry rule (expired with 0
   days left or fewer, too soon to ship with 1 to 21 days left: this application's reading of the contest's 3-week rule).
-- **Deliveries due to arrive in the damp window**: SCO supply shipments to the DC, not yet arrived, whose estimated arrival falls
-  in the rest of the window. The contest's dataset gives every shipment the time 09:00:00 without a time zone. SCO's Data
-  API returns it as UTC, so the application reads it as UTC, and the page shows it in US Eastern time: 04:00. Read as
-  local time, no delivery would be at risk; every line carries that answer too (`atRiskIfLocal`). A delivery line is at risk when the goods-in lane (zone D2) is modelled to reach the product's limit in the
-  hour it is due to arrive. A delivery is late when its estimated arrival is after its committed time of arrival.
+- **Deliveries due to arrive in the damp window**: SCO supply shipments to the DC, not yet arrived, whose estimated
+  arrival falls in the rest of the window. The contest's dataset gives every shipment the time 09:00:00 without a time
+  zone. SCO's Data API returns it as UTC, so the application reads it as UTC, and the page shows it in US Eastern time:
+  04:00. Read as local time, no delivery would be at risk; every line carries that answer too (`atRiskIfLocal`). A
+  delivery line is at risk when the goods-in lane (zone D2) is modelled to reach the product's limit in the hour it is
+  due to arrive. A delivery is late when its estimated arrival is after its committed time of arrival.
 - **The plan for the climate room**: its free positions (capacity minus lots stored) go first to goods that can still
   ship, then to the earliest risk, the more sensitive product, the more units; each lot and each delivery line takes
   one position; expired lots get none.
