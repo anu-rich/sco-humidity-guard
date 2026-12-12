@@ -76,6 +76,17 @@ ClassMethod Series(site As %String, from As %String, to As %String) As %DynamicO
 	quit out
 }
 
+/// Outdoor humidity of a site in [from, to), observed and forecast by the first source: [{time, rh}].
+ClassMethod Outdoor(site As %String, from As %String, to As %String) As %DynamicArray
+{
+	set out = []
+	set sql = "SELECT observedAt, relativeHumidity FROM SC_Data.HumidityReading WHERE locationId = ? AND kind IN ('observed', 'forecast') AND observedAt >= ? AND observedAt < ? ORDER BY observedAt"
+	set rs = ##class(%SQL.Statement).%ExecDirect(, sql, site, ##class(HGuard.Humidity.Clock).ToOdbc(from), ##class(HGuard.Humidity.Clock).ToOdbc(to))
+	if rs.%SQLCODE < 0 quit out
+	while rs.%Next() { do out.%Push({"time":(..ToUtc(rs.observedAt)), "rh":(+rs.relativeHumidity)}) }
+	quit out
+}
+
 /// Modelled indoor readings of a site in [from, to) as the JSON array hguard_indoor expects.
 ClassMethod Indoor(site As %String, from As %String, to As %String) As %DynamicArray
 {

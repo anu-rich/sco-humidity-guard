@@ -17,10 +17,14 @@ climate room with a dehumidifier stays near its set point.
 Lot exposure: a lot is at risk when the modelled humidity in its zone, during the damp window,
 reaches the product's critical relative humidity (product_humidity.csv).
 
+Door measure: the same rule read backwards. It says how long the dock doors may stand open so that nothing
+would have to move at all.
+
 Standard library only, no IRIS import; IRIS calls it through Embedded Python (HGuard.Humidity.Py).
 """
 import datetime as dt
 import hashlib
+import math
 
 import hguard_weather as weather
 
@@ -108,6 +112,46 @@ def first_reach(readings, zone_id, threshold, start, end):
         if r['zoneId'] == zone_id and s <= weather.to_time(r['time']) < e and r['rh'] >= threshold:
             return r['time']
     return None
+
+
+def door_measure(goods, zones, outdoor, readings, start, end):
+    """How many whole minutes of an hour the dock doors may stand open so that no zone with goods at risk reaches
+    their lowest limit, whatever the model's small variation adds.
+
+    goods:    [{zoneId, criticalRh}], the lots at risk in their zone and the delivery lines in the goods-in zone
+    zones:    the site's zones (zones.csv)
+    outdoor:  [{time, rh}], the outdoor humidity
+    readings: indoor_series() output with the doors as they are
+    Returns {minutes, instead, from, to, zoneId, peak}: at most minutes instead of up to instead, between two hours
+    (UTC), and the zone that then comes closest to its limit, with its modelled peak in the window. None when
+    nothing is at risk, or when doors shut all the time would not be enough.
+    """
+    limits = {}
+    for item in goods:
+        limits[item['zoneId']] = min(limits.get(item['zoneId'], 100.0), float(item['criticalRh']))
+    s, e = weather.to_time(start), weather.to_time(end)
+    air = {p['time']: float(p['rh']) for p in outdoor if p.get('rh') is not None and s <= weather.to_time(p['time']) < e}
+    over = sorted(r['time'] for r in readings if r['time'] in air and r['rh'] >= limits.get(r['zoneId'], 101))
+    if not over:
+        return None
+    first, last = over[0], over[-1]
+    own = [z for z in zones if z['zoneId'] in limits]
+    minutes = 60
+    for time in (t for t in air if first <= t <= last):
+        for zone in own:
+            base = float(zone['baselineRelativeHumidity'])
+            per_minute = float(zone['draftFactor']) * (air[time] - base) / 60
+            if per_minute > 0:
+                minutes = min(minutes, math.ceil((limits[zone['zoneId']] - SENSOR_NOISE - base) / per_minute) - 1)
+    if minutes < 0:
+        return None
+    shares = {r['time']: float(r['doorShare']) for r in readings if r['time'] in air}
+
+    def peak(zone):
+        return max(zone_rh(zone, air[t], min(shares[t], minutes / 60) if first <= t <= last else shares[t], t) for t in air)
+    closest = min(own, key=lambda zone: limits[zone['zoneId']] - peak(zone))
+    return {'minutes': minutes, 'instead': int(max(shares[t] for t in air if first <= t <= last) * 60), 'from': first,
+            'to': weather.to_text(weather.to_time(last) + dt.timedelta(hours=1)), 'zoneId': closest['zoneId'], 'peak': peak(closest)}
 
 
 def exposure(lots, products, readings, window):

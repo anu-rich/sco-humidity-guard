@@ -55,8 +55,9 @@ ClassMethod BuildCubes() As %Status
 	for cube = "HGuardHumidity", "HGuardDampWindows" {
 		if '##class(%DeepSee.Utils).%CubeExists(cube) continue
 		set one = ##class(%DeepSee.Utils).%BuildCube(cube, 0, 0)
-		if $$$ISERR(one) { set sc = $$$ADDSC(sc, one) continue }
-		try { do ##class(%DeepSee.Utils).%KillCache(cube) } catch {}
+		// SCO's KPI values and the dashboard may be answered from the result cache, which is kept under the name in upper case
+		if $$$ISOK(one) set one = ##class(%DeepSee.Query.Engine).%ClearCache($zconvert(cube, "U"))
+		if $$$ISERR(one) set sc = $$$ADDSC(sc, one)
 	}
 	quit sc
 }

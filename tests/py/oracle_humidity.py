@@ -277,6 +277,91 @@ def also_for_the_climate_room(as_of=AS_OF):
     return sorted(d['line'] for d in deliveries_due(as_of) if d['line'] not in at_risk and d['product'] in ('PART002', 'PART007', 'PART008', 'PART015'))
 
 
+def climate_room_is_right(as_of=AS_OF):
+    """The rule of docs/REFERENCE.md for what is recommended: the climate room when it has a place for everything at risk
+    and for the lots that arrive in the same hours and are kept there, or when the racks would not stay 5 points below
+    the lowest limit; else the racks."""
+    limit = min(limit for units, zone, limit in lots_at_risk_figures(as_of).values())
+    enough = len(protection_order(as_of)) + len(also_for_the_climate_room(as_of)) <= climate_room_free(as_of)
+    return enough or racks_instead(as_of)[1] > limit - 5
+
+
+def expired_in_the_climate_room(as_of=AS_OF):
+    """(lots, units) that have expired by the day of the damp window and still take places in the climate room."""
+    zones = lot_zones(as_of)
+    units = [float(r['Quantity']) for r in _csv('contest', 'productInventory.csv')
+             if zones[r['id']] == 'C' and expiry_on(r['ExpirationDate'], window_date(as_of))[1] == 'Expired']
+    return len(units), sum(units)
+
+
+def door_minutes(as_of=AS_OF):
+    """(minutes, usual minutes, first hour, hour after the last one): how long the dock doors may stand open in the hours
+    in which a zone with goods at risk reaches their limit, so that it does not; with 0.8 points to spare for the small
+    variation of the application's model, which this estimate leaves out."""
+    window = damp_window(storm_hours(as_of), replay_start(as_of))
+    zones = {z['zoneId']: z for z in _csv('data', 'own', 'zones.csv')}
+    limits = {p['productId']: float(p['criticalRelativeHumidity']) for p in _csv('data', 'own', 'product_humidity.csv')}
+    at_risk = set(deliveries_at_risk(as_of))
+    goods = [(zone, limit) for units, zone, limit in lots_at_risk_figures(as_of).values()]
+    goods += [(goods_in_zone(), limits[d['product']]) for d in deliveries_due(as_of) if d['line'] in at_risk]
+    hours = [(t, rh) for t, rh in storm_hours(as_of) if window[0] <= t < window[1]
+             and any(modelled_rh(zone, t, rh) >= limit for zone, limit in goods)]
+
+    def holds(minutes):
+        return all(float(zones[zone]['baselineRelativeHumidity']) + float(zones[zone]['draftFactor']) * minutes / 60
+                   * (rh - float(zones[zone]['baselineRelativeHumidity'])) + 0.8 < limit for t, rh in hours for zone, limit in goods)
+    return (max(m for m in range(61) if holds(m)), round(60 * max(door_share(t) for t, rh in hours)),
+            hours[0][0], hours[-1][0] + dt.timedelta(hours=1))
+
+
+def at_stake(as_of=AS_OF):
+    """What the lots and deliveries at risk cost, at the price the contest's purchase order lines give per unit."""
+    prices = {}
+    for line in _csv('contest', 'purchaseOrderLines.csv'):
+        if float(line['Quantity'] or 0) > 0:
+            assert line['Currency'] == 'USD'
+            prices.setdefault(line['ProductId'], set()).add(round(float(line['Value']) / float(line['Quantity']), 4))
+    part = {r['id']: r['ProductId'] for r in _csv('contest', 'productInventory.csv')}
+    at_risk = set(deliveries_at_risk(as_of))
+    goods = [(part[uid], units) for uid, (units, zone, limit) in lots_at_risk_figures(as_of).items()]
+    goods += [(d['product'], d['quantity']) for d in deliveries_due(as_of) if d['line'] in at_risk]
+    assert all(len(prices[p]) == 1 for p, units in goods), 'one price per product in the whole dataset'
+    return round(sum(units * next(iter(prices[p])) for p, units in goods), 2)
+
+
+def truck_hours():
+    """The times of day in the contest's supply shipments, as written there (without a time zone)."""
+    return {r[column][11:] for r in _csv('contest', 'supplyShipments.csv') for column in ('ShipDate', 'ETA', 'DeliveryDate') if r[column]}
+
+
+def at_risk_if_local(as_of=AS_OF):
+    """The delivery lines that would be at risk if the dataset's hour were local time instead of UTC."""
+    window = damp_window(storm_hours(as_of), replay_start(as_of))
+    rh_at, limits = dict(storm_hours(as_of)), {p['productId']: float(p['criticalRelativeHumidity']) for p in _csv('data', 'own', 'product_humidity.csv')}
+    out = []
+    for d in deliveries_due(as_of):
+        t = d['eta'] + dt.timedelta(hours=5)
+        if window[0] <= t < window[1] and modelled_rh(goods_in_zone(), t, rh_at[t]) >= limits[d['product']]:
+            out.append(d['line'])
+    return out
+
+
+def damp_hours_ahead(now, as_of=AS_OF):
+    """Damp hours in the 24 hours from now."""
+    return sum(1 for t, rh in storm_hours(as_of) if now <= t < now + dt.timedelta(hours=24) and rh >= DAMP)
+
+
+def damp_hours_in_a_row(at, as_of=AS_OF):
+    """The length of the run of damp hours that the hour at belongs to (0 when it is not damp)."""
+    damp = {t for t, rh in storm_hours(as_of) if rh >= DAMP}
+    first = last = at
+    while first in damp:
+        first -= dt.timedelta(hours=1)
+    while last in damp:
+        last += dt.timedelta(hours=1)
+    return max(0, int((last - first).total_seconds() // 3600) - 1)
+
+
 def early_promises(as_of=AS_OF):
     """What speaks against finding the deliveries at risk a place: the dates, in order, for which those among them
     are promised that could arrive after the damp window and still be on time."""

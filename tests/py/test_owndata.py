@@ -118,10 +118,6 @@ class ExposureTest(unittest.TestCase):
         self.assertEqual(indoor.indoor_series(points, owndata.zones()), indoor.indoor_series(points, owndata.zones()))
 
 
-if __name__ == '__main__':
-    unittest.main()
-
-
 def replay_night():
     """The recorded night moved to the replay night, the modelled indoor readings and the damp window."""
     points = owndata.replay_points(read(owndata.STORM_FILE))
@@ -169,6 +165,125 @@ def lots_on(day):
     return out
 
 
+def prices():
+    """The average purchase price per product, as HGuard.Humidity.Analysis.Prices reads it from SCO."""
+    paid, units = {}, {}
+    for line in contest_rows('purchaseOrderLines.csv'):
+        if float(line['Quantity'] or 0) > 0:
+            paid[line['ProductId']] = paid.get(line['ProductId'], 0) + float(line['Value'])
+            units[line['ProductId']] = units.get(line['ProductId'], 0) + float(line['Quantity'])
+    return {p: {'price': round(paid[p] / units[p], 4), 'currency': 'USD'} for p in paid}
+
+
+def advice(as_of='2026-12-11', racks=None):
+    """What the shift lead is told on the replayed night of the week of as_of, put together as HGuard.Humidity.Analysis
+    does it. racks sets another modelled peak for the racks."""
+    points = owndata.replay_points(read(owndata.STORM_FILE), as_of)
+    start = owndata.replay_timeline(as_of)['start']
+    window = weather.outlook(points, start)['window']
+    readings = indoor.indoor_series(points, owndata.zones())
+    lots = lots_on(indoor.local_time(window['start']).date())
+    at_risk = indoor.exposure(lots, owndata.products(), readings, window)
+    due = plan.inbound(delivery_lines(), owndata.products(), readings, 'D2', window, start)
+    peaks = indoor.zone_peaks(readings, window['start'], window['end'])
+    for zone in 'AB' if racks else '':
+        peaks[zone]['peak'] = racks
+    return plan.advise({'plan': plan.protection_plan(at_risk, due, oracle.climate_room_free()), 'lots': lots, 'atRisk': at_risk, 'lines': due,
+                        'products': owndata.products(), 'zones': owndata.zones(), 'peaks': peaks, 'outdoor': points, 'readings': readings,
+                        'window': window, 'safeZone': 'C', 'limitAt': 'Mon 14 Dec 04:00', 'prices': prices()})
+
+
+class AdviceTest(unittest.TestCase):
+
+    def test_on_the_replayed_night_the_racks_are_right(self):
+        """The climate room has places for the goods at risk, but not for the chocolate that arrives in the same hours."""
+        self.assertFalse(oracle.climate_room_is_right())
+        told = advice()
+        racks, climate, cover = told['options']
+        zone, peak, free = oracle.racks_instead()
+        needed, more, room = len(oracle.protection_order()), len(oracle.also_for_the_climate_room()), oracle.climate_room_free()
+        self.assertEqual([(o['optionNumber'], o['action'], o.get('zone'), o.get('places'), o.get('free'), o['recommended']) for o in told['options']],
+                         [('A', 'move', zone, needed, free, 1), ('B', 'move', 'C', needed, room, 0), ('C', 'cover', None, None, None, 0)])
+        self.assertAlmostEqual(racks['peak'], peak, delta=2)
+        self.assertEqual(racks['facts'], f"Peaks at {racks['peak']} %, takes {needed} of {free} free places.")
+        self.assertEqual(racks['why'], f"Better: {60 - racks['peak']:.1f} points below the limit, and the climate room keeps its {room} free places for {more} more lots arriving then.")
+        self.assertEqual(racks['but'], f"Against it: {racks['peak'] - climate['peak']:.1f} points damper than the climate room.")
+        expired, units = oracle.expired_in_the_climate_room()
+        self.assertEqual((told['places']['expired'], expired), ({'lots': expired, 'units': units}, 3))
+        self.assertEqual(climate['but'], f'Against it: only {room - needed} place is left for {more} more lots that arrive then and are kept there. '
+                                         f'{expired} expired lots block places there.')
+        self.assertEqual(climate['why'], '', 'only the recommended option says why it is better')
+        self.assertEqual(told['recommendation'], f'Move 3 lots and 2 deliveries to racks {zone} before Mon 14 Dec 04:00 ({needed} of {free} free places).')
+        self.assertTrue(all(len(o['description']) <= 512 for o in told['options']), 'SCO keeps 512 characters')
+
+    def test_on_the_next_weekend_the_climate_room_is_right(self):
+        """On the night of 20 December no truck arrives: three lots need a place, and the climate room has six."""
+        told = advice('2026-12-18')
+        climate, racks, cover = told['options']
+        self.assertEqual([(o['optionNumber'], o.get('zone'), o.get('places'), o.get('free'), o['recommended']) for o in told['options']],
+                         [('A', 'C', 3, oracle.climate_room_free(), 1), ('B', 'A', 3, 20, 0), ('C', None, None, None, 0)])
+        self.assertEqual(climate['why'], 'Better: the driest place, and no other lot needs it in these hours.')
+        self.assertTrue(climate['but'].startswith('Against it: '), climate['but'])
+
+    def test_the_climate_room_is_right_when_the_racks_come_too_close_to_the_limit(self):
+        for peak, zone, why in ((55, 'A', '5 points below the limit, and the climate room keeps its 6 free places for 2 more lots arriving then.'),
+                                (55.1, 'C', 'racks A would stay only 4.9 points below the limit.'),
+                                (61, 'C', 'no other zone below the limit has room for everything.')):
+            best = advice(racks=peak)['options'][0]
+            self.assertEqual((best['optionNumber'], best['zone'], best['recommended'], best['why']), ('A', zone, 1, 'Better: ' + why), peak)
+
+    def test_the_rule(self):
+        def told(protect, uncovered, left, kept, margin):
+            other = None if margin is None else {'zoneId': 'A', 'margin': margin}
+            return plan.recommend({'protect': ['item'] * protect, 'uncovered': ['item'] * uncovered, 'freeAfter': left}, {'other': other, 'alsoKept': ['lot'] * kept})
+        self.assertEqual(told(3, 0, 3, 0, 9), 'climate', 'a place for everything, and nobody else needs the room')
+        self.assertEqual(told(3, 0, 3, 3, 9), 'climate', 'places enough for the others too')
+        self.assertEqual(told(3, 0, 2, 3, 9), 'other', 'one place short for the others')
+        self.assertEqual(told(3, 0, 2, 3, 5), 'other', '5 points below the limit are enough')
+        self.assertEqual(told(3, 0, 2, 3, 4.9), 'climate', 'less is not')
+        self.assertEqual(told(3, 0, 2, 3, None), 'climate', 'no other zone would do')
+        self.assertEqual(told(3, 2, 0, 0, 9), 'other', 'the climate room is too small')
+        self.assertEqual(told(3, 2, 0, 0, 4.9), 'climate', 'too small, but the only safe place')
+        self.assertEqual(told(0, 5, 0, 0, 4.9), 'other', 'the climate room is full')
+        self.assertEqual(told(0, 5, 0, 0, None), 'cover', 'no place anywhere')
+
+    def test_the_doors_as_a_measure_agree_with_the_oracle(self):
+        told = advice()
+        minutes, usual, first, last = oracle.door_minutes()
+        self.assertEqual((told['doors']['minutes'], told['doors']['instead'], told['doors']['from'], told['doors']['to']),
+                         (minutes, usual, oracle.utc_text(first), oracle.utc_text(last)))
+        self.assertEqual((minutes, usual), (26, 39))
+        self.assertLess(told['doors']['peak'], 60)
+        self.assertEqual(told['options'][2]['facts'], f"With the dock doors open at most {minutes} instead of {usual} minutes an hour from 04:00 to 09:00, "
+                                                      f"nothing has to move: by our example model, D1 then peaks at {told['doors']['peak']} %.")
+        self.assertEqual(told['options'][2]['but'], 'Against it: 7 trucks want the doors then.')
+        _, readings, window = replay_night()
+        points = owndata.replay_points(read(owndata.STORM_FILE))
+        self.assertIsNone(indoor.door_measure([], owndata.zones(), points, readings, window['start'], window['end']), 'nothing at risk')
+        self.assertIsNone(indoor.door_measure([{'zoneId': 'D1', 'criticalRh': 45}], owndata.zones(), points, readings, window['start'], window['end']),
+                          'shut doors would not be enough')
+
+    def test_the_hour_of_the_trucks(self):
+        """The dataset gives every truck the same hour, without a time zone. Read as local time, no delivery is at risk."""
+        self.assertEqual(oracle.truck_hours(), {'09:00:00'})
+        self.assertEqual(advice()['deliveriesAtRiskIfLocal'], len(oracle.at_risk_if_local()))
+        self.assertEqual(oracle.at_risk_if_local(), [])
+
+    def test_what_is_at_stake(self):
+        self.assertEqual(advice()['atStake'], {'value': oracle.at_stake(), 'currency': 'USD'})
+        self.assertEqual(oracle.at_stake(), 19751.5)
+        item = {'productId': 'P', 'quantity': 3}
+        self.assertEqual(plan.at_stake([item, item], {'P': {'price': 1.25, 'currency': 'USD'}}), {'value': 7.5, 'currency': 'USD'})
+        self.assertIsNone(plan.at_stake([item], {}), 'no price')
+        self.assertIsNone(plan.at_stake([], {}), 'nothing at risk')
+
+    def test_damp_hours_in_a_row(self):
+        points = owndata.replay_points(read(owndata.STORM_FILE))
+        for time in ('2026-12-14T06:00:00Z', '2026-12-14T15:00:00Z', '2026-12-15T09:00:00Z', '2026-12-15T13:00:00Z'):
+            self.assertEqual(weather.damp_hours_at(points, time), oracle.damp_hours_in_a_row(weather.to_time(time)), time)
+        self.assertEqual([weather.damp_hours_at(points, f'2026-12-{t}:00:00Z') for t in ('14T06', '14T16', '15T09')], [10, 0, 4])
+
+
 class PlanTest(unittest.TestCase):
 
     def test_deliveries_due_in_the_damp_window_agree_with_the_oracle(self):
@@ -197,20 +312,6 @@ class PlanTest(unittest.TestCase):
         self.assertEqual((result['freeBefore'], result['freeAfter'], result['uncovered'], result['expired']), (6, 1, [], []))
         self.assertEqual(result['protect'][-1]['expiryStatus'], 'TooSoonToShip', 'the lot too close to expiry to ship comes last')
 
-    def test_what_speaks_against_the_climate_room_agrees_with_the_oracle(self):
-        _, readings, window = replay_night()
-        lots = lots_on(oracle.window_date())
-        risk = indoor.exposure(lots, owndata.products(), readings, window)
-        due = plan.inbound(delivery_lines(), owndata.products(), readings, 'D2', window, '2026-12-14T03:00:00Z')
-        chosen = plan.protection_plan(risk, [d for d in due if d['atRisk']], 6)
-        result = plan.places(chosen, due, lots, owndata.products(), owndata.zones(), indoor.zone_peaks(readings, window['start'], window['end']), 'C')
-        zone, peak, free = oracle.racks_instead()
-        self.assertEqual((result['other']['zoneId'], result['other']['free']), (zone, free))
-        self.assertEqual((zone, free), ('A', 20))
-        self.assertAlmostEqual(result['other']['peak'], peak, delta=2)
-        self.assertEqual(sorted(result['alsoKept']), oracle.also_for_the_climate_room())
-        self.assertEqual(len(result['alsoKept']), 2, 'two chocolate lines arrive in the same hours')
-
     def test_another_place_must_be_dry_enough_and_have_room_for_everything(self):
         zones = [{'zoneId': z, 'name': 'Zone ' + z, 'capacityLots': n} for z, n in (('A', 4), ('B', 9), ('C', 9), ('D', 9))]
         products = {'COOKIE': {'criticalRelativeHumidity': 60}, 'NUT': {'criticalRelativeHumidity': 75}, 'CHOC': {'criticalRelativeHumidity': 70}}
@@ -227,7 +328,8 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(other(['NUT', 'COOKIE'], dict(dry, A={'peak': 62}, B={'peak': 59})), 'B', 'the lowest limit counts')
         self.assertEqual(other([]), None, 'nothing to protect')
         lines = [{'lineUid': p, 'productId': p, 'atRisk': risky} for p, risky in (('CHOC', False), ('COOKIE', True), ('NUT', False), ('NEW', False))]
-        self.assertEqual(plan.places({'protect': [], 'uncovered': []}, lines, lots, products, zones, dry, 'C')['alsoKept'], ['CHOC'])
+        found = plan.places({'protect': [], 'uncovered': []}, lines, lots, products, zones, dry, 'C')
+        self.assertEqual(found, {'other': None, 'alsoKept': ['CHOC'], 'expired': {'lots': 0, 'units': 0}})
 
     def test_plan_rules(self):
         def lot(uid, status, sensitivity='High', quantity=10, reaches='2026-12-14T09:00:00Z'):
@@ -240,3 +342,7 @@ class PlanTest(unittest.TestCase):
         self.assertEqual([i['uid'] for i in result['uncovered']], ['late-risk', 'soon'])
         self.assertEqual([i['uid'] for i in result['expired']], ['gone'], 'an expired lot never gets a position')
         self.assertEqual(plan.protection_plan(lots, [], 0)['protect'], [])
+
+
+if __name__ == '__main__':
+    unittest.main()

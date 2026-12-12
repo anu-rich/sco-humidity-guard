@@ -142,6 +142,13 @@ def damp_runs(points, damp=DAMP_RH):
              'hours': int((r['end'] - r['start']) / HOUR), 'peak': r['peak']} for r in runs]
 
 
+def damp_hours_at(points, time):
+    """How many damp hours in a row the hour at time belongs to (0 when it is not damp). A damp window, and with it
+    an SCO issue, takes WINDOW_HOURS of them."""
+    stamp = to_time(time)
+    return next((run['hours'] for run in damp_runs(points) if to_time(run['start']) <= stamp < to_time(run['end'])), 0)
+
+
 def outlook(points, now, damp=DAMP_RH, window_hours=WINDOW_HOURS, lead_hours=LEAD_HOURS, watch_hours=WATCH_HOURS):
     """The site outlook at time `now` (UTC text or datetime) from outdoor points around it.
 

@@ -15,22 +15,17 @@ Include %occInclude
 /// Medium ones are, 1 when none is.<br/>
 /// <b>Urgency</b> (1 to 3): from the clock to the first risk (a zone reaches a lot's limit, or a delivery
 /// at risk is due): 2 hours or less 3, up to 8 hours 2, later 1.</p>
-/// <p><b>Options</b> offered to the shift lead: A move the lots at risk to the climate room and receive
-/// the delivery lines at risk there (recommended when the room has a position for all: it is the driest
-/// zone), B the same in another zone that stays below the limits and has a position for all, as the racks
-/// do, C cover the pallets in place. Without such a zone, B is to cover the pallets and C to do nothing.</p>
-/// <p><b>What speaks against the advice</b> is said with it: each place's modelled peak and free positions,
-/// other lots that need the climate room in the same hours, deliveries that are early and could arrive
-/// after the damp air, and lots that can no longer ship (<method>Caveats</method>). <method>MovedLots</method>
-/// does the same for the way back: the next hour in which the old zone is modelled to pass the limit again.</p>
+/// <p><b>Options</b> offered to the shift lead, the recommended one first: move the lots at risk to the
+/// climate room or to another zone that stays below the limits, and receive the delivery lines at risk
+/// there; or cover everything in place and open the dock doors less. python/hguard_plan.py says which
+/// one is right and writes the texts, each with what speaks for and against it.</p>
+/// <p><b>The way back</b> (<method>MovedLots</method>): the next hour in which the old zone is modelled to pass
+/// the limit again, and whether SCO will open an issue for it.</p>
 Class HGuard.Humidity.Analysis
 {
 
 /// The zone that protects humidity-sensitive goods.
 Parameter SAFEZONE = "C";
-
-/// Minutes to move one lot (pallet) with a forklift, for the time estimate of option A.
-Parameter MINUTESPERLOT = 10;
 
 /// Analyse an SCO issue raised by the KPI HGuardDampWindowAhead. Saves and returns the analysis.
 ClassMethod Analyze(issueUid As %String) As %DynamicObject
@@ -74,8 +69,6 @@ ClassMethod Assess(window As %DynamicObject) As %DynamicObject
 	set deliveries = [].%FromJSON(##class(HGuard.Humidity.Py).Inbound(lines.%ToJSON(), products.%ToJSON(), readings.%ToJSON(), goodsIn, {"start":(window.start), "end":(window.end)}.%ToJSON(), now))
 	set free = ..FreeLots(site, ..#SAFEZONE)
 	set plan = {}.%FromJSON(##class(HGuard.Humidity.Py).Plan(exposure.%ToJSON(), deliveries.%ToJSON(), free))
-	// what speaks against the climate room: another zone that would do, and lots that are kept there anyway
-	set places = {}.%FromJSON(##class(HGuard.Humidity.Py).Places(plan.%ToJSON(), deliveries.%ToJSON(), lots.%ToJSON(), products.%ToJSON(), ##class(HGuard.Zone.Zone).AsJSON(site).%ToJSON(), peaks.%ToJSON(), ..#SAFEZONE))
 	set result.lots = exposure, result.deliveries = deliveries, result.plan = plan, result.zonePeaks = peaks
 	set result.windowDate = windowDate, result.goodsInZone = goodsIn, result.safeZone = ..#SAFEZONE, result.safeZoneFree = free
 	// severity and urgency over everything at risk
@@ -140,47 +133,16 @@ ClassMethod Assess(window As %DynamicObject) As %DynamicObject
 	set late = ..LateShipments(deliveries, .shipments)
 	if late set impact = impact_" "_late_" of the "_shipments_" deliveries due to arrive in the window "_$select(late = 1:"is", 1:"are")_" later than promised."
 	set result.impact = impact, result.lateDeliveries = late, result.deliveriesDue = shipments
-	set protect = plan.protect.%Size(), uncovered = plan.uncovered.%Size(), other = places.other
-	// the recommended place: the climate room when everything fits, else the other zone, else the climate room for a part
-	set place = $select(protect && (uncovered = 0):..#SAFEZONE, $isobject(other):other.zoneId, protect:..#SAFEZONE, 1:"")
-	set result.advice = "cover the pallets"
-	if place '= "" {
-		set goods = ..Goods(plan, place), positions = $select(place = ..#SAFEZONE:free, 1:other.free)
-		set what = ..What(..Count(goods, "lot"), ..Count(goods, "delivery"), place), result.advice = what
-		set result.recommendation = $zconvert($extract(what), "U")_$extract(what, 2, *)_" before "_result.limitReachedLocal_" ("_goods.%Size()_" of "_positions_" free positions)."_$select((place = ..#SAFEZONE) && uncovered:" "_uncovered_" more cannot fit; cover them at the dock.", 1:"")
-	} elseif n || m {
-		set result.recommendation = "The climate room has no free position: cover the pallets and keep the dock doors closed between trucks."
-	} else {
-		set result.recommendation = "Keep the dock doors closed between trucks."
+	// which places would do, which one is right, and what speaks for and against each option
+	set facts = {"plan":(plan), "lots":(lots), "atRisk":(exposure), "lines":(deliveries), "products":(products), "zones":(##class(HGuard.Zone.Zone).AsJSON(site)),
+		"peaks":(peaks), "outdoor":(##class(HGuard.Humidity.Readings).Outdoor(site, window.start, window.end)), "readings":(readings),
+		"window":{"start":(window.start), "end":(window.end)}, "safeZone":(..#SAFEZONE), "limitAt":(result.limitReachedLocal), "prices":(..Prices())}
+	set advice = {}.%FromJSON(##class(HGuard.Humidity.Py).Advise(facts.%ToJSON()))
+	set iter = advice.%GetIterator()
+	while iter.%GetNext(.key, .value, .type) {
+		// with its type, or a number 0 would become the text "0"
+		if $isobject(value) { do result.%Set(key, value) } else { do result.%Set(key, value, type) }
 	}
-	// the options, and what the data says against them
-	set options = [], result.caveats = ..Caveats(..Goods(plan), atRiskLines, window.end)
-	if protect || n || m {
-		set cover = "B"
-		if protect {
-			set climate = ..MoveOption("A", ..#SAFEZONE, "climate room "_..#SAFEZONE, plan, peaks.%Get(..#SAFEZONE).peak, free)
-			set climate.recommended = (place = ..#SAFEZONE), climate.but = ..RoomNeeded(places.alsoKept.%Size(), free - protect)
-			set order = "", iter = plan.protect.%GetIterator()
-			while iter.%GetNext(.k, .item) {
-				set order = order_$select(order = "":"", 1:"; ")_(k + 1)_". "_item.productName_" ("_$select(item.kind = "lot":"lot in "_item.fromZone, 1:"delivery")_")"
-			}
-			// SCO keeps 512 characters, so what speaks against the option comes before the order
-			if climate.but '= "" set climate.description = climate.description_" "_climate.but
-			set iter = result.caveats.%GetIterator()
-			while iter.%GetNext(.k, .caveat) { set climate.description = climate.description_" "_caveat.text }
-			if uncovered set climate.description = climate.description_" "_uncovered_" more do not fit and stay covered at the dock.", climate.feasibility = 2
-			set climate.description = climate.description_" Order: "_order_"."
-			do options.%Push(climate)
-		}
-		if $isobject(other) {
-			set racks = ..MoveOption("B", other.zoneId, $zconvert($extract(other.name), "L")_$extract(other.name, 2, *), plan, other.peak, other.free)
-			set racks.recommended = (place = other.zoneId), cover = "C"
-			do options.%Push(racks)
-		}
-		do options.%Push({"optionNumber":(cover), "optionName":"Cover the pallets in place", "description":"Keep the lots where they are, cover them and the delivered pallets with film, and keep the dock doors closed between trucks.", "feasibility":2, "recommended":('$isobject(other) && (('protect) || (uncovered > 0))), "timeImpact":15, "costImpact":0, "action":"cover"})
-		if cover = "B" do options.%Push({"optionNumber":"C", "optionName":"No action", "description":"Accept the risk; the goods may take up moisture.", "feasibility":3, "recommended":0, "timeImpact":0, "costImpact":0, "action":"none"})
-	}
-	set result.options = options
 	quit result
 }
 
@@ -214,98 +176,11 @@ ClassMethod Goods(plan As %DynamicObject, zone As %String = "") As %DynamicArray
 	quit out
 }
 
-/// An option that moves the goods of a plan to a zone: its name, its modelled peak in the damp window, and the
-/// free positions it takes.
-ClassMethod MoveOption(number As %String, zone As %String, label As %String, plan As %DynamicObject, peak As %Numeric, free As %Integer) As %DynamicObject
-{
-	set goods = ..Goods(plan, zone), n = goods.%Size()
-	quit {"optionNumber":(number), "optionName":(..ShortWhat(..Count(goods, "lot"), ..Shipments(goods), label)), "description":("Use "_n_" of the "_free_" free positions of "_label_" (modelled at "_peak_" % at most)."),
-		"feasibility":3, "recommended":0, "timeImpact":(n * ..#MINUTESPERLOT), "costImpact":0, "action":"move", "zone":(zone), "peak":(peak), "places":(n), "free":(free), "but":""}
-}
-
-/// "2 more lots arriving then are kept there too: only 1 place is left." when the climate room has no position
-/// left for lots that arrive in the same hours and are always kept there; "" when it has.
-ClassMethod RoomNeeded(lots As %Integer, left As %Integer) As %String
-{
-	if lots <= left quit ""
-	quit lots_" more lot"_$select(lots = 1:" arriving then is", 1:"s arriving then are")_" kept there too: "_$select(left < 1:"no place is", left = 1:"only 1 place is", 1:"only "_left_" places are")_" left."
-}
-
-/// "move 3 lots and receive 2 delivery lines in zone C", or one of the two parts.
-ClassMethod What(lots As %Integer, lines As %Integer, zone As %String) As %String
-{
-	set parts = ""
-	if lots set parts = "move "_lots_" lot"_$select(lots = 1:"", 1:"s")
-	if lines set parts = parts_$select(parts = "":"receive ", 1:" and receive ")_lines_" delivery line"_$select(lines = 1:"", 1:"s")
-	quit parts_" in zone "_zone
-}
-
-/// The same, short enough for an option name: "Move 3 lots, receive 2 deliveries in climate room C".
-ClassMethod ShortWhat(lots As %Integer, deliveries As %Integer, label As %String) As %String
-{
-	set parts = ""
-	if lots set parts = "Move "_lots_" lot"_$select(lots = 1:"", 1:"s")
-	if deliveries set parts = parts_$select(parts = "":"Receive ", 1:", receive ")_deliveries_" deliver"_$select(deliveries = 1:"y", 1:"ies")
-	quit parts_" in "_label
-}
-
-/// Items of a kind in a plan list.
-ClassMethod Count(items As %DynamicArray, kind As %String) As %Integer
-{
-	set n = 0, iter = items.%GetIterator()
-	while iter.%GetNext(.k, .item) { set:item.kind=kind n = n + 1 }
-	quit n
-}
-
-/// How many deliveries the delivery lines of a plan list belong to (one delivery can bring several lines).
-ClassMethod Shipments(items As %DynamicArray) As %Integer
-{
-	set n = 0, iter = items.%GetIterator()
-	while iter.%GetNext(.k, .item) {
-		continue:(item.kind '= "delivery")||$data(seen(item.shipmentUid))
-		set seen(item.shipmentUid) = 1, n = n + 1
-	}
-	quit n
-}
-
-/// What the data says against moving all of it, wherever it goes, as [{about, text}]: deliveries at risk that are
-/// promised only for after the damp window (they can arrive later, be on time, and need no place), and the expiry of
-/// lots that can no longer ship. <var>end</var> is the end of the damp window.
-ClassMethod Caveats(goods As %DynamicArray, lines As %DynamicArray, end As %String) As %DynamicArray
-{
-	set out = [], all = 0, early = 0, iter = lines.%GetIterator()
-	while iter.%GetNext(.k, .line) {
-		continue:$data(seen(line.shipmentUid))
-		set seen(line.shipmentUid) = 1, all = all + 1
-		continue:(line.committed = "")||(end ] line.committed)
-		set early = early + 1, promised(line.committed) = $piece(##class(HGuard.Humidity.Py).Local(line.committed), " ", 2, 3)
-	}
-	if early {
-		set days = "", at = "", text = ""
-		for {
-			set at = $order(promised(at), 1, day)
-			quit:at=""
-			if '$listfind(days, day) set days = days_$listbuild(day)
-		}
-		// "17 and 18 Dec", "30 Dec and 02 Jan"
-		for i = 1:1:$listlength(days) {
-			set day = $list(days, i), last = (i = $listlength(days))
-			set text = text_$select(i = 1:"", last:" and ", 1:", ")_$select('last && ($piece($list(days, i + 1), " ", 2) = $piece(day, " ", 2)):$piece(day, " ", 1), 1:day)
-		}
-		set who = $select(all = 1:"The delivery is", early < all:early_" of the "_all_" deliveries "_$select(early = 1:"is", 1:"are"), all = 2:"Both deliveries are", 1:"All "_all_" deliveries are")
-		do out.%Push({"about":"deliveries", "text":(who_" early (promised for "_text_"): after the damp air "_$select(early = 1:"it needs", 1:"they need")_" no place.")})
-	}
-	set iter = goods.%GetIterator()
-	while iter.%GetNext(.k, .item) {
-		if (item.kind = "lot") && (item.expiryStatus = "TooSoonToShip") do out.%Push({"about":"expiry", "text":($fnumber(item.quantity, ",", 0)_" "_item.productName_" can no longer ship.")})
-	}
-	quit out
-}
-
 /// The lots that a damp-air decision moved and that are still where it put them
 /// (<class>HGuard.Audit.Trail</class>), with what speaks against moving each one back now: <var>again</var>,
 /// the next hour of the stored forecast in which the zone it came from is modelled to reach its limit once more
-/// (null when there is none), and <var>expiryStatus</var>, counted on the date of the clock.
+/// (null when there is none), with the number of damp hours in a row it belongs to: SCO opens an issue for 6 of
+/// them only. And <var>expiryStatus</var>, counted on the date of the clock.
 ClassMethod MovedLots(site As %String) As %DynamicArray
 {
 	set moved = ##class(HGuard.Audit.Trail).MovedForDamp(site)
@@ -325,8 +200,10 @@ ClassMethod MovedLots(site As %String) As %DynamicArray
 	}
 	set readings = ##class(HGuard.Humidity.Readings).Indoor(site, now, ahead)
 	set risks = [].%FromJSON(##class(HGuard.Humidity.Py).Exposure(back.%ToJSON(), products.%ToJSON(), readings.%ToJSON(), {"start":(now), "end":(ahead)}.%ToJSON()))
-	set iter = risks.%GetIterator()
-	while iter.%GetNext(.k, .risk) { set next(risk.uid) = {"at":(risk.reachesAt), "peak":(risk.zonePeak), "limit":(risk.criticalRh)} }
+	set outdoor = ##class(HGuard.Humidity.Readings).Outdoor(site, now, ahead).%ToJSON(), iter = risks.%GetIterator()
+	while iter.%GetNext(.k, .risk) {
+		set next(risk.uid) = {"at":(risk.reachesAt), "peak":(risk.zonePeak), "limit":(risk.criticalRh), "dampHours":(##class(HGuard.Humidity.Py).DampHoursAt(outdoor, risk.reachesAt))}
+	}
 	set iter = moved.%GetIterator()
 	while iter.%GetNext(.k, .m) {
 		if $isobject($get(next(m.uid))) set m.again = next(m.uid)
@@ -377,22 +254,28 @@ ClassMethod AtRisk(result As %DynamicObject) As %Integer
 	quit n
 }
 
-/// The workflow task text for the shift lead: {subject, message, actions}.
+/// The workflow task text for the shift lead: {subject, message, actions}. A task request keeps 2,000 characters
+/// and SCO's process stops at a longer one, so the options stay whole and a long list of lots is cut.
 ClassMethod Task(result As %DynamicObject) As %DynamicObject
 {
-	set subject = "Damp air at the Harrisburg DC from "_result.windowLocal.start_": "_result.advice_"?"
-	set message = result.rootCause_$char(10)_result.impact_$char(10)_$char(10)
-	set iter = result.options.%GetIterator(), actions = ""
+	set subject = "Damp air at the Harrisburg DC from "_result.windowLocal.start_": "_result.subject_"?"
+	set iter = result.options.%GetIterator(), actions = "", choice = ""
 	while iter.%GetNext(.k, .o) {
-		set message = message_o.optionNumber_": "_o.optionName_". "_o.description_$select(o.recommended:" (recommended)", 1:"")_$char(10)
+		set choice = choice_$char(10)_o.optionNumber_$select(o.recommended:" (recommended)", 1:"")_": "_o.optionName_"."
+		for text = o.facts, o.why, o.but { if text '= "" set choice = choice_" "_text }
 		set actions = actions_$select(actions = "":"", 1:",")_o.optionNumber
 	}
-	set message = message_$char(10)_"Answer on the Humidity Guard page, or with SCO's completeissueworkflow API."
-	quit {"subject":($extract(subject, 1, 250)), "message":(message), "actions":(actions)}
+	set iter = result.caveats.%GetIterator()
+	while iter.%GetNext(.k, .caveat) { set choice = choice_$select(k = 0:$char(10), 1:" ")_caveat.text }
+	set choice = choice_$char(10)_"Answer on the Humidity Guard page, or with SCO's completeissueworkflow API."
+	set max = ..MaxLen("EnsLib.Workflow.TaskRequest", "%Message")
+	set room = $select(max = "":"", 1:max - $length(choice) - $length(result.rootCause) - 2)
+	set message = result.rootCause_$char(10)_..Cut(result.impact, room)_$char(10)_choice
+	quit {"subject":(..Cut(subject, 250)), "message":(..Cut(message, max)), "actions":(actions)}
 }
 
-/// Carry out the shift lead's decision for an issue and report it to SCO. An option with a zone (A the
-/// climate room, B the racks) moves the lots of the plan there through SCO's Data API (custom attribute
+/// Carry out the shift lead's decision for an issue and report it to SCO. An option with a zone (the
+/// climate room, the racks) moves the lots of the plan there through SCO's Data API (custom attribute
 /// storageZone) and marks the delivery lines to be received there (custom attribute receivingZone); each change is
 /// recorded in the field-level audit trail with who decided, the issue and the reason. When the
 /// decision came through SCO's completeissueworkflow API, SCO is told the action succeeded
@@ -435,7 +318,7 @@ ClassMethod Decide(issueUid As %String, option As %String, user As %String = "")
 		}
 		set outcome = "Moved "_movedLots_" of "_lots_" lots to zone "_zone_$select(lines:"; "_markedLines_" of "_lines_" delivery lines to be received in zone "_zone, 1:"")_"."
 	} elseif action = "cover" {
-		set outcome = "Lots kept in place; pallets covered and dock doors kept closed between trucks."
+		set outcome = "Nothing moved: pallets covered, dock doors closed between trucks."
 	} elseif action = "none" {
 		set outcome = "No action taken."
 	} else {
@@ -550,6 +433,17 @@ ClassMethod Products() As %DynamicObject
 	quit out
 }
 
+/// The average purchase price per unit of each product, from SCO's purchase order lines:
+/// {productId: {price, currency}}. A product bought in more than one currency is left out.
+ClassMethod Prices() As %DynamicObject
+{
+	set out = {}
+	set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT productId, SUM(""value"") AS paid, SUM(quantity) AS units, MIN(valueCurrency) AS currency FROM SC_Data.PurchaseOrderLine WHERE quantity > 0 GROUP BY productId HAVING COUNT(DISTINCT valueCurrency) = 1")
+	if rs.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "Prices: SQLCODE "_rs.%SQLCODE_" "_rs.%Message))
+	while rs.%Next() { do out.%Set(rs.%Get("productId"), {"price":(+$fnumber(rs.%Get("paid") / rs.%Get("units"), "", 4)), "currency":(rs.%Get("currency"))}) }
+	quit out
+}
+
 /// Free lot positions in a zone: its capacity minus the in-stock lots stored there.
 ClassMethod FreeLots(site As %String, zone As %String) As %Integer
 {
@@ -571,20 +465,28 @@ ClassMethod ZonesOf(exposure As %DynamicArray) As %List
 	quit out
 }
 
-/// Text cut to the MAXLEN of a %String property (50 when the property does not set one).
-ClassMethod Fit(text As %String, class As %String, property As %String) As %String
+/// The MAXLEN of a %String property: 50 when the property does not set one, "" when it has no limit.
+ClassMethod MaxLen(class As %String, property As %String) As %String
 {
 	set max = 50
 	try {
 		set p = ##class(%Dictionary.CompiledProperty).%OpenId(class_"||"_property)
-		if $isobject(p) {
-			if p.Parameters.IsDefined("MAXLEN") {
-				set max = p.Parameters.GetAt("MAXLEN")
-			}
-		}
+		if $isobject(p) && p.Parameters.IsDefined("MAXLEN") set max = p.Parameters.GetAt("MAXLEN")
 	} catch {}
+	quit max
+}
+
+/// Text cut to a number of characters ("" for no limit).
+ClassMethod Cut(text As %String, max As %String) As %String
+{
 	if (max = "") || ($length(text) <= max) quit text
 	quit $extract(text, 1, max - 3)_"..."
+}
+
+/// Text cut to what a %String property keeps.
+ClassMethod Fit(text As %String, class As %String, property As %String) As %String
+{
+	quit ..Cut(text, ..MaxLen(class, property))
 }
 
 /// The text limits of SCO's analysis record and scenarios, for the start log: "IssueAnalysis:rootCauseAnalysis=..., ...".

@@ -75,6 +75,24 @@ Method TestWorkflowRole()
 	do $$$AssertTrue(rs.%Get("n") >= 1, "the role has a member")
 }
 
+/// A damp night with many lots: the workflow task must still fit the request (2,000 characters), with every option whole.
+Method TestWorkflowTaskFits()
+{
+	set result = {"rootCause":"Damp air.", "subject":"move 80 lots to racks A", "windowLocal":{"start":"Mon 14 Dec 01:00"}, "caveats":[{"text":"Both deliveries are early."}],
+		"options":[{"optionNumber":"A", "optionName":"Move 80 lots to racks A", "recommended":1, "facts":"Peaks at 50 %.", "why":"Better: dry.", "but":"Against it: far."},
+			{"optionNumber":"B", "optionName":"Cover them in place", "recommended":0, "facts":"", "why":"", "but":"Against it: damp."}]}
+	set result.impact = "80 lots at risk: "_$translate($justify("", 5000), " ", "x")
+	set task = ##class(HGuard.Humidity.Analysis).Task(result)
+	do $$$AssertEquals(task.actions, "A,B")
+	do $$$AssertEquals($length(task.message), 2000, "as long as the request allows")
+	for part = "Damp air.", "80 lots at risk: xxx", "A (recommended): Move 80 lots to racks A. Peaks at 50 %. Better: dry. Against it: far.", "B: Cover them in place. Against it: damp.", "Both deliveries are early.", "Answer on the Humidity Guard page" {
+		do $$$AssertTrue(task.message [ part, part)
+	}
+	set request = ##class(EnsLib.Workflow.TaskRequest).%New()
+	set request.%Subject = task.subject, request.%Message = task.message, request.%Actions = task.actions
+	do $$$AssertStatusOK(request.%ValidateObject(), "the request accepts it")
+}
+
 Method TestDTLIntoTheCustomObject()
 {
 	set point = ##class(HGuard.Weather.HourlyPoint).%New()

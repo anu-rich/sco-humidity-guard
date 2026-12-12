@@ -137,11 +137,12 @@ ClassMethod Refresh(force As %Boolean = 0, Output rebuilt As %String) As %Status
 	while $listnext(cubes, ptr, cube) {
 		if 'force && ($get(^HGuard.Config("asOfBuilt", $zconvert(cube, "U"))) = date) continue
 		set sc1 = ##class(%DeepSee.Utils).%BuildCube(cube, 0, 0)
+		// queries may be answered from the result cache, which is kept under the cube's name in upper case
+		if $$$ISOK(sc1) set sc1 = ##class(%DeepSee.Query.Engine).%ClearCache($zconvert(cube, "U"))
 		if $$$ISERR(sc1) {
 			set sc = $$$ADDSC(sc, sc1)
 			continue
 		}
-		try { do ##class(%DeepSee.Utils).%KillCache(cube) } catch {}
 		set ^HGuard.Config("asOfBuilt", $zconvert(cube, "U")) = date
 		set rebuilt = rebuilt_$select(rebuilt = "":"", 1:",")_cube
 	}
