@@ -4,103 +4,97 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Humidity Guard</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header>
-    <div>
-      <h1>Humidity Guard</h1>
-      <p class="sub" id="site">CrunchCo Distribution Center</p>
+    <div class="brand">
+      <img src="favicon.svg" alt="" width="44" height="44">
+      <div>
+        <h1>Humidity Guard</h1>
+        <p class="sub" id="site">CrunchCo Distribution Center</p>
+      </div>
     </div>
-    <div class="clock">
-      <span class="badge" id="mode">...</span>
-      <strong id="clock">...</strong>
-      <span class="muted" id="clockutc"></span>
+    <div class="time">
+      <p class="clock"><span class="badge" id="mode">...</span> <strong id="clock">...</strong> <span class="sr" id="clockutc"></span></p>
+      <p class="muted small" id="replaytext"></p>
     </div>
   </header>
 
   <main>
-    <section class="replay" id="replaybar" aria-label="Replay controls" hidden>
-      <span class="muted" id="replaytext"></span>
-      <div class="buttons">
-        <button type="button" data-hours="-1">&minus;1 h</button>
-        <button type="button" data-hours="1">+1 h</button>
-        <button type="button" data-hours="3">+3 h</button>
-        <button type="button" data-local="30">Mon 06:00</button>
-        <button type="button" data-local="35">Mon 11:00</button>
-        <button type="button" data-reset="1">Start again</button>
-      </div>
+    <section class="buttons" id="replaybar" aria-label="Replay controls" hidden>
+      <button type="button" data-local="22">Sunday 22:00</button>
+      <button type="button" data-local="30">Monday 06:00</button>
+      <button type="button" data-local="35">Monday 11:00</button>
+      <button type="button" data-reset="1">Start again</button>
+      <details class="more">
+        <summary>more</summary>
+        <div class="buttons">
+          <button type="button" data-hours="-1">&minus;1 h</button>
+          <button type="button" data-hours="1">+1 h</button>
+          <button type="button" data-hours="3">+3 h</button>
+        </div>
+      </details>
     </section>
+    <p id="error" class="error" role="alert" hidden></p>
 
-    <div class="grid">
+    <ol class="steps" id="steps" aria-label="What SCO does with a damp night">
+      <li data-step="open" title="SCO's per-minute task raises the issue from the Business KPI HGuardDampWindowAhead">SCO opens the issue</li>
+      <li data-step="analyse" title="SCO's issue analysis runs our business process, HGuard Humidity Analysis">works out what is at risk</li>
+      <li data-step="ask" title="An Interoperability Workflow task for the role HGuard Shift Lead">asks the shift lead</li>
+      <li data-step="act" title="Through SCO's Data API, every change recorded in the field history">moves the lots</li>
+      <li data-step="close" title="After the decision is carried out, or by itself once the damp air has passed">closes the issue</li>
+    </ol>
+
+    <div class="cards">
       <section class="card" aria-labelledby="h-outlook">
-        <h2 id="h-outlook">Outlook</h2>
-        <p class="level" id="level">...</p>
+        <h2 id="h-outlook"><span class="n">1</span> Warning</h2>
+        <p class="big"><span class="level" id="level">...</span> <span class="unit">damp-air risk</span></p>
         <p id="windowtext"></p>
-        <dl class="facts">
-          <dt>Damp hours, next 24 h</dt><dd id="damphours">...</dd>
-          <dt>Source</dt><dd id="source">...</dd>
-          <dt>Fetched from</dt><dd id="endpoint" class="mono small">...</dd>
-        </dl>
-        <p class="note" id="sourcenote" hidden></p>
-        <p class="credit small">Weather data by <a href="https://open-meteo.com/">Open-Meteo.com</a>, licence <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p>
-        <p class="muted small">Rule: a damp window is 6 or more hours in a row with outdoor relative humidity at or above 85 %. High when one is under way or due within 3 hours.</p>
+        <p class="muted small" id="windowfacts"></p>
+        <p class="muted small" id="windowtrucks"></p>
+        <p class="note small" id="sourcenote" hidden></p>
+        <p class="credit small">Weather data by <a href="https://open-meteo.com/">Open-Meteo.com</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC&nbsp;BY&nbsp;4.0</a></p>
       </section>
 
-      <section class="card wide" aria-labelledby="h-issue">
-        <h2 id="h-issue">SCO issue</h2>
-        <div id="issue"><p class="muted">No issue yet. SCO's per-minute task opens one when a damp window is due within 3 hours.</p></div>
+      <section class="card" aria-labelledby="h-risk">
+        <h2 id="h-risk"><span class="n">2</span> At risk</h2>
+        <p class="big" id="risk">...</p>
+        <table class="risks" id="risks" aria-labelledby="h-risk"></table>
+        <p class="muted small" id="riskwhy"></p>
+      </section>
+
+      <section class="card" aria-labelledby="h-issue">
+        <h2 id="h-issue"><span class="n">3</span> Decision</h2>
+        <div id="issue" aria-live="polite"><p class="muted">...</p></div>
+        <div id="moved"></div>
       </section>
     </div>
 
     <section class="card" aria-labelledby="h-chart">
-      <h2 id="h-chart">Relative humidity, outdoors and in the zones</h2>
-      <div id="chart" class="chart" role="img" aria-label="Relative humidity by hour"></div>
-      <p class="legend" id="legend"></p>
-      <p class="credit small">Weather data by <a href="https://open-meteo.com/">Open-Meteo.com</a>, licence <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.<span class="credit-extra"></span></p>
-      <p class="muted small">Indoor values are not measured: they are modelled from the outdoor humidity and the dock door activity, as an illustration.</p>
+      <div class="chart-head">
+        <h2 id="h-chart">Relative humidity, outdoors and in the warehouse</h2>
+        <p class="legend" id="legend"></p>
+      </div>
+      <div id="chart" class="chart" role="img" aria-label="Relative humidity by hour, outdoors and in each zone"></div>
+      <p class="credit small">Indoor values are not measured: they are modelled from the outdoor humidity with our own example data for zones, doors and limits. Weather data by <a href="https://open-meteo.com/">Open-Meteo.com</a>, licence <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p>
     </section>
 
-    <div class="grid grid-wide-first">
-      <section class="card wide" aria-labelledby="h-lots">
-        <h2 id="h-lots">Lots at risk during the damp window</h2>
-        <table>
-          <thead><tr><th scope="col">Product</th><th scope="col">Lot</th><th scope="col">Zone</th><th scope="col" class="num">Units</th><th scope="col" class="num">Zone peak</th><th scope="col" class="num">Limit</th><th scope="col">Expiry</th></tr></thead>
-          <tbody id="lots"><tr><td colspan="7">Loading...</td></tr></tbody>
-        </table>
-        <p class="muted small" id="expirynote"></p>
-      </section>
-      <section class="card" aria-labelledby="h-zones">
-        <h2 id="h-zones">Zones</h2>
-        <table>
-          <thead><tr><th scope="col">Zone</th><th scope="col" class="num">Draft</th><th scope="col" class="num">Lots</th><th scope="col" class="num">Free</th></tr></thead>
-          <tbody id="zones"></tbody>
-        </table>
-      </section>
-    </div>
-
-    <section class="card" aria-labelledby="h-deliveries">
-      <h2 id="h-deliveries">Supplier deliveries due during the damp window</h2>
-      <p class="muted small" id="deliveriesnote"></p>
-      <table>
-        <thead><tr><th scope="col">Due (EST)</th><th scope="col">Supplier</th><th scope="col">On time?</th><th scope="col">Product</th><th scope="col" class="num">Units</th><th scope="col" class="num">Goods-in RH</th><th scope="col" class="num">Limit</th><th scope="col">Receive in</th></tr></thead>
-        <tbody id="deliveries"><tr><td colspan="8">Loading...</td></tr></tbody>
-      </table>
-    </section>
-
-    <section class="card" aria-labelledby="h-audit">
-      <h2 id="h-audit">Field history (audit trail)</h2>
-      <p class="muted small">Who changed a watched field, when, from what to what, and why. Changes made by Humidity Guard carry the user and the reason; changes made elsewhere (SCO's Data API, SQL) are noticed within a minute, without a user, because by default IRIS does not record who changed a row.</p>
-      <div id="moved"></div>
+    <details class="card" id="fieldhistory">
+      <summary><h2 id="h-audit">Field history: who moved what, when and why</h2></summary>
+      <p class="muted small">Changes made by Humidity Guard carry the user and the reason; changes made elsewhere (SCO's Data API, SQL) are noticed within a minute, without a user, because by default IRIS does not record who changed a row.</p>
       <div class="auditbar">
         <label>Field <select id="auditfield"><option value="">all watched fields</option></select></label>
         <label class="small"><input type="checkbox" id="showsetup"> <span id="showsetuplabel">initial values from the own dataset</span></label>
         <span id="auditfilter" class="small"></span>
       </div>
-      <table class="audit">
-        <thead><tr><th scope="col">When (UTC)</th><th scope="col">Record</th><th scope="col">Field</th><th scope="col">From</th><th scope="col">To</th><th scope="col">Who</th><th scope="col">How</th><th scope="col">Why</th></tr></thead>
-        <tbody id="audit"><tr><td colspan="8">Loading...</td></tr></tbody>
-      </table>
+      <div class="scroll">
+        <table class="audit">
+          <thead><tr><th scope="col">When (UTC)</th><th scope="col">Record</th><th scope="col">Field</th><th scope="col">From</th><th scope="col">To</th><th scope="col">Who</th><th scope="col">How</th><th scope="col">Why</th></tr></thead>
+          <tbody id="audit"><tr><td colspan="8">Loading...</td></tr></tbody>
+        </table>
+      </div>
       <details class="small">
         <summary>Watched fields</summary>
         <ul class="watches" id="watches"></ul>
@@ -110,21 +104,72 @@
           <button type="submit">Watch</button>
         </form>
       </details>
-    </section>
+    </details>
 
-    <section class="card" aria-labelledby="h-feed">
-      <h2 id="h-feed">Weather feed health</h2>
-      <p id="feedstatus" class="small">Loading...</p>
-      <div class="grid grid-wide-first">
+    <details class="card" id="scoissue">
+      <summary><h2>The issue in SCO: number, analysis, workflow task, earlier issues</h2></summary>
+      <div id="issuefacts"></div>
+      <h3 id="h-history">Recent humidity issues</h3>
+      <div class="scroll">
+        <table>
+          <thead><tr><th scope="col">Opened (server time)</th><th scope="col">Damp window</th><th scope="col">Status</th><th scope="col">Resolution</th><th scope="col" class="num">Severity</th><th scope="col" class="num">Urgency</th></tr></thead>
+          <tbody id="history"></tbody>
+        </table>
+      </div>
+    </details>
+
+    <details class="card" id="tables">
+      <summary><h2>Full tables: lots, zones and supplier deliveries</h2></summary>
+      <div class="grid">
         <div>
-          <h3 class="small">Errors in the production by pattern, last 24 h</h3>
-          <table>
-            <thead><tr><th scope="col">Host</th><th scope="col">Error pattern</th><th scope="col" class="num">Count</th><th scope="col">Last (UTC)</th></tr></thead>
-            <tbody id="feederrors"></tbody>
-          </table>
+          <h3 id="h-lots">Lots at risk during the damp window</h3>
+          <div class="scroll">
+            <table>
+              <thead><tr><th scope="col">Product</th><th scope="col">Lot</th><th scope="col">Zone</th><th scope="col" class="num">Units</th><th scope="col" class="num">Zone peak</th><th scope="col" class="num">Limit</th><th scope="col">Expiry</th></tr></thead>
+              <tbody id="lots"><tr><td colspan="7">Loading...</td></tr></tbody>
+            </table>
+          </div>
+          <p class="muted small" id="expirynote"></p>
         </div>
         <div>
-          <h3 class="small">Calls per Humidity Guard host, last 24 h</h3>
+          <h3 id="h-zones">Zones</h3>
+          <table>
+            <thead><tr><th scope="col">Zone</th><th scope="col" class="num">Draft</th><th scope="col" class="num">Lots</th><th scope="col" class="num">Free</th></tr></thead>
+            <tbody id="zones"></tbody>
+          </table>
+        </div>
+      </div>
+      <h3 id="h-deliveries">Supplier deliveries due to arrive during the damp window</h3>
+      <p class="muted small" id="deliveriesnote"></p>
+      <div class="scroll">
+        <table>
+          <thead><tr><th scope="col">Arrival due (EST)</th><th scope="col">Supplier</th><th scope="col">As promised?</th><th scope="col">Product</th><th scope="col" class="num">Units</th><th scope="col" class="num">Goods-in RH</th><th scope="col" class="num">Limit</th><th scope="col">Receive in</th></tr></thead>
+          <tbody id="deliveries"><tr><td colspan="8">Loading...</td></tr></tbody>
+        </table>
+      </div>
+    </details>
+
+    <details class="card" id="weather">
+      <summary><h2 id="h-feed">Weather: source, rule and feed health</h2></summary>
+      <dl class="facts">
+        <dt>Damp hours, next 24 h</dt><dd id="damphours">...</dd>
+        <dt>Source</dt><dd id="source">...</dd>
+        <dt>Fetched from</dt><dd id="endpoint" class="mono small">...</dd>
+        <dt>Rule</dt><dd>A damp window is 6 or more hours in a row with outdoor relative humidity at or above 85 %. High: one is under way or starts within 3 hours. Watch: damp hours in the next 24. Normal: none.</dd>
+      </dl>
+      <p id="feedstatus" class="small">Loading...</p>
+      <div class="grid">
+        <div>
+          <h3>Errors in the production by pattern, last 24 h</h3>
+          <div class="scroll">
+            <table>
+              <thead><tr><th scope="col">Host</th><th scope="col">Error pattern</th><th scope="col" class="num">Count</th><th scope="col">Last (UTC)</th></tr></thead>
+              <tbody id="feederrors"></tbody>
+            </table>
+          </div>
+        </div>
+        <div>
+          <h3>Calls per Humidity Guard host, last 24 h</h3>
           <table>
             <thead><tr><th scope="col">Host</th><th scope="col" class="num">Calls</th><th scope="col" class="num">Errors</th></tr></thead>
             <tbody id="feedhosts"></tbody>
@@ -132,18 +177,10 @@
         </div>
       </div>
       <p class="buttons" id="drillbar"><button type="button" id="drill">Fault drill: the weather mock fails the next 3 polls</button> <button type="button" id="enddrill">End the drill</button></p>
-    </section>
+    </details>
 
-    <section class="card" aria-labelledby="h-history">
-      <h2 id="h-history">Recent humidity issues</h2>
-      <table>
-        <thead><tr><th scope="col">Opened (server time)</th><th scope="col">Damp window</th><th scope="col">Status</th><th scope="col">Resolution</th><th scope="col" class="num">Severity</th><th scope="col" class="num">Urgency</th></tr></thead>
-        <tbody id="history"></tbody>
-      </table>
-    </section>
-
-    <section class="card" aria-labelledby="h-links">
-      <h2 id="h-links">Look inside SCO</h2>
+    <details class="card" id="inside">
+      <summary><h2 id="h-links">Look inside SCO: data, KPIs, dashboard, workflow inbox</h2></summary>
       <ul class="links">
         <li><a href="/api/SC/scdata/v1/humiditywindows">Damp windows</a> and <a href="/api/SC/scdata/v1/humidityreadings?pageSize=50">readings</a> (SCO Data API, custom objects)</li>
         <li><a href="/api/SC/scdata/v1/issues?triggerObjectId=HGuardDampWindowAhead">Issues of the KPI</a> (SCO Data API)</li>
@@ -153,10 +190,9 @@
         <li><a href="../api/v1/humidity">This page's data</a> and <a href="../api/v1/audit/changes">the field history</a> (REST API)</li>
         <li>The weather mock that serves the recorded weather over HTTP: <span class="mono">http://localhost:8773/mock/health</span> on the Docker host</li>
       </ul>
-    </section>
+    </details>
   </main>
-  <footer class="small muted">Weather data by <a href="https://open-meteo.com/">Open-Meteo.com</a>, licence <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Second source in fixture and live modes: US National Weather Service (api.weather.gov), public domain.</footer>
-  <p id="error" class="error" role="alert" hidden></p>
+  <footer class="small muted">Weather data by <a href="https://open-meteo.com/">Open-Meteo.com</a>, licence <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.<span class="credit-extra"></span></footer>
   <script src="app.js"></script>
 </body>
 </html>

@@ -38,9 +38,10 @@ class ApplicationTest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn('text/html', headers.get('Content-Type', ''))
         self.assertIn('<title>Humidity Guard</title>', body)
-        for name in ('app.js', 'style.css'):
-            status, _, _ = call('GET', APP + '/ui/' + name)
+        for name, kind in (('app.js', 'text/javascript'), ('style.css', 'text/css'), ('favicon.svg', 'image/svg+xml')):
+            status, headers, _ = call('GET', APP + '/ui/' + name)
             self.assertEqual(status, 200, name)
+            self.assertIn(kind, headers.get('Content-Type', ''), name)
         status, _, _ = call('GET', APP + '/ui/..%2Fpython%2Fhguard_dataset.py')
         self.assertEqual(status, 404)
 

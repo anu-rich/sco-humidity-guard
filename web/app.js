@@ -1,4 +1,6 @@
-// Humidity Guard status page. Reads the application's REST API (same web application, same login).
+// Humidity Guard page. Reads the application's REST API (same web application, same login).
+// The page has three cards (warning, at risk, decision) under a strip that shows how far SCO is with the
+// issue of this damp night; everything else is in closed sections below the chart.
 'use strict';
 
 const api = (path, options) => fetch('../api/v1/' + path, Object.assign({ credentials: 'same-origin', headers: { 'Content-Type': 'application/json' } }, options || {}))
@@ -12,109 +14,344 @@ const api = (path, options) => fetch('../api/v1/' + path, Object.assign({ creden
 const $ = (id) => document.getElementById(id);
 const fmt = new Intl.NumberFormat('en-US');
 const esc = (s) => String(s === undefined || s === null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const showError = (e) => { const p = $('error'); p.textContent = String((e && e.message) || e); p.hidden = !e; };
-const ZONE_COLORS = { D1: 'var(--d1)', D2: 'var(--d2)', A: 'var(--za)', B: 'var(--zb)', C: 'var(--zc)' };
-// What changed in the weather data, and the credits the sources ask for, per mode.
-const CREDITS = {
-  replay: 'Hourly values of 4–5 Dec 2016 from the historical weather API, played unchanged on other dates. ' +
-    'Contains modified Copernicus Climate Change Service information 2026. Neither the European Commission nor ECMWF ' +
-    'is responsible for any use that may be made of the Copernicus information or data it contains.',
-  fixture: 'Forecast recorded on 2026-12-01 at 10:00 UTC. Second source: US National Weather Service, recorded the same hour ' +
-    'and trimmed to the humidity, temperature and dew point layers (public domain).',
-  live: 'Second source: US National Weather Service (public domain).',
-};
+const count = (n, one, many) => fmt.format(n) + ' ' + (n === 1 ? one : many || one + 's');
+
+// Writes HTML only when it has changed, so that a refresh never takes a button away from under the pointer.
+const written = new WeakMap();
+function put(el, html) {
+  if (written.get(el) === html) return;
+  written.set(el, html);
+  el.innerHTML = html;
+}
+
 let state = null;
+let phase = { name: 'quiet', issue: null };
+let deciding = null;
 let lastClock = '';
 
-function hoursFrom(text, hours) {
-  const d = new Date(text);
-  d.setUTCHours(d.getUTCHours() + hours);
-  return d.toISOString().slice(0, 13) + ':00:00Z';
+// ---- errors ------------------------------------------------------------------------------------------
+
+let keepErrorUntil = 0;
+// The answer to a click stays for a while; an error of the page's own refresh goes away with the next good one.
+function showError(e, clicked) {
+  const p = $('error');
+  if (!e && Date.now() < keepErrorUntil) return;
+  if (e && clicked) keepErrorUntil = Date.now() + 20000;
+  p.textContent = e ? String(e.message || e) : '';
+  p.hidden = !e;
 }
+
+function clearError() {
+  keepErrorUntil = 0;
+  showError(null);
+}
+
+// ---- times: SCO gives UTC, the page shows US Eastern Standard Time -------------------------------------
+
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const HOUR = 3600000;
+const est = (utc) => new Date(Date.parse(utc) - 5 * HOUR);
+const hourText = (utc) => String(est(utc).getUTCHours()).padStart(2, '0') + ':00';
+const dayTime = (utc) => DAYS[est(utc).getUTCDay()] + ' ' + hourText(utc);
+const longTime = (utc) => DAYS[est(utc).getUTCDay()] + ' ' + est(utc).getUTCDate() + ' ' + MONTHS[est(utc).getUTCMonth()] + ', ' + hourText(utc);
+const shortTime = (utc) => (utc ? DAYS[est(utc).getUTCDay()].slice(0, 3) + ' ' + est(utc).getUTCDate() + ' ' + MONTHS[est(utc).getUTCMonth()].slice(0, 3) + ' ' + hourText(utc) : '');
+const addHours = (utc, hours) => new Date(Date.parse(utc) + hours * HOUR).toISOString().slice(0, 13) + ':00:00Z';
+
+// ---- where SCO is with this damp night -----------------------------------------------------------------
+
+// The steps of the strip per phase: done, now, skip (not needed) or '' (not yet).
+const STEPS = {
+  quiet: ['', '', '', '', ''],
+  opening: ['now', '', '', '', ''],
+  analysing: ['done', 'now', '', '', ''],
+  nothing: ['done', 'done', 'skip', 'skip', ''],
+  asking: ['done', 'done', 'now', '', ''],
+  acting: ['done', 'done', 'done', 'now', ''],
+  closed: ['done', 'done', 'done', 'done', 'done'],
+  expiring: ['done', 'done', 'skip', 'skip', 'now'],
+  expired: ['done', 'done', 'skip', 'skip', 'done'],
+};
+const STEP_TEXT = { done: ' (done)', now: ' (now)', skip: ' (not needed)' };
+// Phases that end by SCO's own work: the page shows a running clock and looks more often.
+const WAITING = ['opening', 'analysing', 'acting', 'expiring'];
+
+function phaseOf(s) {
+  const windowUid = (s.window && s.window.uid) || '';
+  let issue = s.issue && s.issue.uid ? s.issue : null;
+  // SCO's latest issue can belong to an earlier damp window: after "Start again", or in another mode
+  if (issue && windowUid && issue.impactedObjectId !== windowUid) issue = null;
+  if (issue && !windowUid && s.clock.mode !== 'replay' && issue.status === 'closed') issue = null;
+  if (!issue) return { name: windowUid && s.window.status === 'Ahead' ? 'opening' : 'quiet', issue: null };
+  const analysis = issue.latestAnalysis || {}, note = issue.note || {}, task = issue.task || {};
+  const option = (deciding && deciding.uid === issue.uid && deciding.option) || note.decision || task.action || '';
+  if (issue.status === 'closed') return { name: issue.resolutionType === 'noLongerValid' ? 'expired' : 'closed', issue: issue, option: option };
+  if (option || task.complete) return { name: 'acting', issue: issue, option: option };
+  if (!windowUid) return { name: 'expiring', issue: issue };
+  if (analysis.status === 'workflow' && task.id) return { name: 'asking', issue: issue };
+  if (note.analysis && note.analysis.options && !note.analysis.options.length) return { name: 'nothing', issue: issue };
+  return { name: 'analysing', issue: issue };
+}
+
+// Whether an option moves lots: A is the climate room, another one names the zone it moves them to.
+const movesLots = (option) => option === 'A' ||
+  ((((phase.issue || {}).note || {}).analysis || {}).options || []).some((o) => o.optionNumber === option && o.zone);
+
+let since = { key: '', at: 0 };
+function renderSteps(s) {
+  const steps = STEPS[phase.name === 'closed' && !phase.option ? 'expired' : phase.name].slice();
+  if (steps[2] === 'skip' && phase.issue && phase.issue.task && phase.issue.task.id) steps[2] = 'done'; // asked, not answered
+  if (phase.option && !movesLots(phase.option)) {
+    steps[3] = 'skip';
+    if (phase.name === 'acting') steps[4] = 'now';
+  }
+  $('steps').querySelectorAll('li').forEach((li, i) => {
+    li.className = steps[i];
+    if (steps[i] === 'now') li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current');
+    let text = li.querySelector('.sr');
+    if (!text) { text = document.createElement('span'); text.className = 'sr'; li.appendChild(text); }
+    text.textContent = STEP_TEXT[steps[i]] || '';
+  });
+  // the running clock counts from the moment this page saw SCO start to work
+  const uid = (s.window && s.window.uid) || '';
+  const key = phase.name === 'opening' || phase.name === 'analysing' ? 'open ' + uid : phase.name + ' ' + uid;
+  if (since.key !== key) since = { key: key, at: Date.now() };
+}
+
+function tick() {
+  const seconds = Math.max(0, Math.floor((Date.now() - since.at) / 1000));
+  document.querySelectorAll('.elapsed').forEach((el) => { el.textContent = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0'); });
+}
+
+const clockIcon = '<svg class="ticker" viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 12V5.5"/></svg>';
+const waitHtml = (title, text) => '<div class="wait">' + clockIcon + '<p><strong>' + title + '</strong> <span class="elapsed" aria-hidden="true"></span><br><span class="muted small">' + text + '</span></p></div>';
+
+// ---- header and replay controls ------------------------------------------------------------------------
+
+// What was changed in the weather data, and the credits its sources ask for, per mode.
+const CREDITS = {
+  replay: ' Hourly values of 4–5 December 2016 from the historical weather API, played unchanged on other dates. ' +
+    'Contains modified Copernicus Climate Change Service information 2026. Neither the European Commission nor ECMWF ' +
+    'is responsible for any use that may be made of the Copernicus information or data it contains.',
+  fixture: ' Forecast recorded on 2026-12-01 at 10:00 UTC. Second source: US National Weather Service, recorded the same hour ' +
+    'and trimmed to the humidity, temperature and dew point layers (public domain).',
+  live: ' Second source: US National Weather Service (public domain).',
+};
 
 function renderHeader(s) {
-  const site = s.site || {};
+  const site = s.site || {}, c = s.clock;
   $('site').textContent = [site.name, [site.city, site.state].filter(Boolean).join(', ')].filter(Boolean).join(' · ');
-  const c = s.clock;
   $('mode').textContent = c.mode;
-  $('mode').className = 'badge mode-' + c.mode;
-  $('clock').textContent = c.local + ' (EST)';
-  $('clockutc').textContent = c.now.replace('T', ' ').replace(':00:00Z', ':00 UTC');
-  const bar = $('replaybar');
-  bar.hidden = c.mode !== 'replay';
+  $('clock').textContent = longTime(c.now);
+  const utc = c.now.replace('T', ' ').replace(':00:00Z', ':00 UTC');
+  $('clock').title = utc;
+  $('clockutc').textContent = '(' + utc + ')';
+  $('replaybar').hidden = c.mode !== 'replay';
+  $('replaytext').textContent = c.mode === 'live' ? 'The weather now: Open-Meteo, with the US National Weather Service as second source.' : 'A forecast recorded on 1 December 2026; the clock stands at that hour.';
   if (c.replay) {
-    $('replaytext').textContent = 'Replay of the humid, rainy night of 4–5 Dec 2016 at the DC (about 5.5 mm of rain; Open-Meteo historical weather API), played on the night after Sunday ' +
-      c.replay.startLocal.split(' ').slice(1, 3).join(' ') + ': ' + c.replay.firstLocal + ' to ' + c.replay.lastLocal + '.';
+    const start = est(c.replay.start);
+    $('replaytext').textContent = 'A real damp December night at this warehouse (Open-Meteo, 4–5 December 2016), replayed on the ' +
+      (c.replay.start.slice(0, 10) === '2026-12-14' ? 'contest weekend.' : 'night of ' + DAYS[start.getUTCDay()] + ' ' + start.getUTCDate() + ' ' + MONTHS[start.getUTCMonth()] + '.');
+    document.querySelectorAll('#replaybar button[data-local]').forEach((b) => b.setAttribute('aria-pressed', String(replayTime(b.dataset.local) === c.now)));
   }
-  document.querySelectorAll('.credit-extra').forEach((el) => { el.textContent = ' ' + (CREDITS[c.mode] || ''); });
+  document.querySelectorAll('.credit-extra').forEach((el) => { el.textContent = CREDITS[c.mode] || ''; });
 }
 
+// data-local counts hours from Sunday 00:00 local time; the first replay hour is Sunday 18:00
+const replayTime = (local) => addHours(state.clock.replay.first, Number(local) - 18);
+
+// ---- card 1: the warning -------------------------------------------------------------------------------
+
 function renderOutlook(s) {
-  const o = s.outlook || {};
-  const level = o.level || 'unknown';
+  const o = s.outlook || {}, w = o.window, level = o.level || 'unknown', now = s.clock.now;
   $('level').textContent = level;
   $('level').className = 'level level-' + level.toLowerCase();
-  const w = o.window;
-  $('windowtext').textContent = w
-    ? 'Damp window: ' + w.hours + ' h at or above 85 % from ' + w.startLocal + ' to ' + w.endLocal.split(' ').pop() + ' (peak ' + w.peak + ' %).'
-    : 'No damp window in the forecast.';
-  const kpi = s.kpis && s.kpis.HGuardDampHoursAhead;
-  $('damphours').textContent = (kpi === '' || kpi === undefined ? o.dampHoursAhead : kpi) + ' h' + (kpi !== '' && kpi !== undefined ? ' (SCO KPI)' : '');
-  $('source').textContent = o.source || '';
-  $('endpoint').textContent = o.endpoint ? o.endpoint.replace(/\?.*$/, '') : '';
-  $('endpoint').title = o.endpoint || '';
+  let text = 'No damp air ahead.', facts = '';
+  if (w) {
+    const sameDay = dayTime(w.start).split(' ')[0] === dayTime(w.end).split(' ')[0];
+    text = now >= w.start ? 'Damp air until ' + dayTime(w.end) + '.' : 'Damp air from ' + dayTime(w.start) + ' to ' + (sameDay ? hourText(w.end) : dayTime(w.end)) + '.';
+    facts = 'Outdoor humidity peaks at ' + w.peak + ' %: ' + count(w.hours, 'hour') + ' at or above 85 %.';
+  } else if (o.dampHoursAhead) {
+    text = 'No damp window ahead.';
+    facts = count(o.dampHoursAhead, 'damp hour') + ' in the next 24, but never 6 in a row.';
+  }
+  const a = s.assessment || {};
+  $('windowtext').textContent = text;
+  $('windowfacts').textContent = facts;
+  $('windowtrucks').textContent = a.deliveriesDue ? count(a.deliveriesDue, 'supplier delivery is', 'supplier deliveries are') + ' due to arrive in these hours, ' +
+    (a.lateDeliveries || 'none') + ' of them later than promised.' : '';
   $('sourcenote').hidden = !o.note;
   $('sourcenote').textContent = o.note || '';
 }
+
+// ---- card 2: what is at risk ---------------------------------------------------------------------------
+
+function zoneName(s, id) {
+  const zone = (s.zones || []).find((z) => z.zoneId === id);
+  if (!zone) return 'zone ' + id;
+  const name = zone.name.charAt(0).toLowerCase() + zone.name.slice(1);
+  return name.split(' ').pop() === id ? name : name + ' ' + id;
+}
+
+const distinct = (list) => list.filter((x, i) => list.indexOf(x) === i);
+
+function renderRisk(s) {
+  const a = s.assessment || {}, lots = a.lots || [], moved = s.movedForDamp || [];
+  const lines = (a.deliveries || []).filter((d) => d.atRisk);
+  const open = lines.filter((d) => !d.receivingZone);
+  const shipments = distinct(open.map((d) => d.shipmentUid)).length;
+  const titles = [];
+  if (lots.length) titles.push(count(lots.length, 'lot'));
+  if (shipments) titles.push(count(shipments, 'delivery', 'deliveries'));
+  $('risk').textContent = titles.join(' and ') || 'Nothing';
+  $('risk').className = 'big ' + (titles.length ? 'level-high' : 'level-normal');
+
+  let html = '';
+  const day = a.windowDate ? ' on ' + DAYS[new Date(a.windowDate + 'T00:00:00Z').getUTCDay()] : '';
+  distinct(lots.map((l) => l.zoneId)).forEach((zone) => {
+    html += '<tr><th scope="col">Lots in ' + esc(zoneName(s, zone)) + '</th><th scope="col" class="num">Units</th><th scope="col">Shelf life' + day + '</th></tr>';
+    lots.filter((l) => l.zoneId === zone).forEach((l) => {
+      html += '<tr><td title="Lot ' + esc(l.uid) + '">' + esc(l.productName) + '</td><td class="num">' + fmt.format(l.quantity) + '</td><td>' +
+        (l.daysLeft === null || l.daysLeft === undefined || l.daysLeft === '' ? '' : esc(count(l.daysLeft, 'day'))) +
+        (l.expiryStatus === 'TooSoonToShip' ? ', <span class="note">cannot ship</span>' : l.expiryStatus === 'Expired' ? ', <span class="note">expired</span>' : '') + '</td></tr>';
+    });
+  });
+  distinct(open.map((d) => d.eta)).forEach((eta) => {
+    html += '<tr><th scope="col">Arriving ' + esc(dayTime(eta)) + '</th><th scope="col" class="num">Units</th><th scope="col">Supplier</th></tr>';
+    open.filter((d) => d.eta === eta).forEach((d) => {
+      html += '<tr><td title="Delivery ' + esc(d.shipmentUid) + '">' + esc(d.productName) + '</td><td class="num">' + fmt.format(d.quantity) + '</td><td>' + esc(d.supplierName) +
+        (d.hoursLate > 0 ? ', <span class="note">' + esc(lateText(d.hoursLate)) + '</span>' : '') + '</td></tr>';
+    });
+  });
+  if (!titles.length && moved.length) {
+    // where the decision has put the lots, in the order of the issue's analysis
+    const before = ((phase.issue && phase.issue.note && phase.issue.note.analysis) || {}).lots || [];
+    const place = (m) => before.findIndex((l) => l.uid === m.uid);
+    html = '<tr><th scope="col">Now in ' + esc(zoneName(s, moved[0].to)) + '</th><th scope="col" class="num">Units</th><th scope="col">Moved from</th></tr>' +
+      moved.slice().sort((x, y) => place(x) - place(y)).map((m) => {
+        const lot = before[place(m)];
+        return '<tr><td title="Lot ' + esc(m.uid) + '">' + esc(lot ? lot.productName : m.record) + '</td><td class="num">' + (lot ? fmt.format(lot.quantity) : '') + '</td><td>' + esc(m.from) + '</td></tr>';
+      }).join('');
+  }
+  put($('risks'), html ? '<tbody>' + html + '</tbody>' : '');
+
+  const why = [];
+  distinct(lots.map((l) => l.zoneId)).forEach((zone) => {
+    const here = lots.filter((l) => l.zoneId === zone), first = here.map((l) => l.reachesAt).filter(Boolean).sort()[0];
+    why.push((first ? 'From ' + dayTime(first) + ', with' : 'With') + ' the dock doors open, ' + zone + ' is modelled to pass their limit of ' +
+      Math.min.apply(null, here.map((l) => l.criticalRh)) + ' % and reach ' + here[0].zonePeak + ' %.');
+  });
+  if (!lots.length && open.length) why.push('Goods-in zone ' + open[0].zoneId + ' is modelled at ' + open[0].zoneRh + ' % when they arrive; their limit is ' + open[0].criticalRh + ' %.');
+  if (!titles.length) {
+    const sent = distinct(lines.map((d) => d.shipmentUid)).length;
+    if (sent) why.push(count(sent, 'delivery', 'deliveries') + ' will be received in ' + zoneName(s, lines[0].receivingZone) + '.');
+    if (!moved.length && !sent) why.push(a.window && a.window.start ? 'No lot or delivery meets air above its limit.' : 'No damp window ahead.');
+  }
+  if (titles.length) why.push('Storage zones, limits and indoor humidity are our own example data.');
+  $('riskwhy').textContent = why.join(' ');
+}
+
+// ---- card 3: the decision ------------------------------------------------------------------------------
+
+function optionsHtml(i) {
+  const full = (i.note && i.note.analysis) || {};
+  // the full texts of the options (SCO's scenario records keep them cut to their field lengths)
+  const options = (full.options && full.options.length ? full.options : (i.latestAnalysis || {}).scenarios) || [];
+  const first = options.find((o) => o.zone), more = ((full.plan || {}).uncovered || []).length;
+  let html = '<div class="options">';
+  options.forEach((o) => {
+    const name = o.zone && o !== first ? 'The same in ' + zoneName(state, o.zone) : o.optionName;
+    html += '<div class="option' + (o.recommended ? ' recommended' : '') + '" title="' + esc(o.description) + '"><p><strong>' + esc(o.optionNumber) + '. ' + esc(name).replace(/ (\S+)$/, '&nbsp;$1') + '</strong>' +
+      (o.recommended ? ' <span class="chip chip-closed">recommended</span>' : '') +
+      (o.zone ? '<br><span class="muted small">Peaks at ' + esc(o.peak) + '&nbsp;%, ' + esc(o.places) + ' of ' + esc(o.free) + ' free places.' +
+        (o.optionNumber === 'A' && more ? ' ' + more + ' more do not fit.' : '') + (o.but ? ' <span class="note">' + esc(o.but) + '</span>' : '') + '</span>' : '') +
+      '</p><button type="button" class="decide" data-option="' + esc(o.optionNumber) + '">' + (o.recommended ? 'Shift lead: choose ' : 'Choose ') + esc(o.optionNumber) + '</button></div>';
+  });
+  // what the data says against moving all of it, wherever it goes; card 2 already marks the lots that cannot ship
+  const against = (full.caveats || []).filter((c) => c.about !== 'expiry').map((c) => esc(c.text)).join(' ');
+  return html + '</div>' + (against ? '<p class="note small">' + against + '</p>' : '');
+}
+
+function decisionHtml(s) {
+  const i = phase.issue, note = (i && i.note) || {}, closed = '<p><span class="chip chip-closed">closed by SCO</span></p>';
+  const moved = (s.movedForDamp || []).length, ahead = s.outlook && s.outlook.window;
+  switch (phase.name) {
+    case 'opening':
+      return waitHtml('Waiting for SCO to open the issue', 'SCO checks every minute; the issue appears within two minutes.');
+    case 'analysing':
+      return waitHtml('SCO has opened the issue', 'Its analysis works out what is at risk, then SCO asks the shift lead.');
+    case 'asking':
+      return optionsHtml(i);
+    case 'acting':
+      return waitHtml('Option ' + esc(phase.option) + ' chosen', movesLots(phase.option)
+        ? 'SCO moves the lots through its Data API and closes the issue.' : 'SCO records the decision and closes the issue.');
+    case 'expiring':
+      return waitHtml('The damp air has passed, nobody answered', 'SCO closes the issue by itself at its next check, within two minutes.');
+    case 'expired':
+      return closed + '<p><strong>Closed by itself.</strong> The damp air had passed and nobody had answered.</p>';
+    case 'closed':
+      if (!phase.option) return closed + '<p>Closed in SCO without a decision on this page. ' + esc(i.resolutionNote) + '</p>';
+      return closed + '<p><strong>Option ' + esc(phase.option) + ' carried out.</strong> ' + esc(note.outcome) + '</p>' +
+        '<p class="muted small">' + (note.decidedBy ? 'Decided by ' + esc(note.decidedBy) + ', the night shift lead. ' : '') +
+        (movesLots(phase.option) ? 'Every move, with user and reason, is in the <a href="#fieldhistory">field history</a>.' : '') +
+        (moved && ahead ? ' The lots can go back when the damp air has passed.' : '') + '</p>';
+    case 'nothing':
+      return '<p>Nothing is at risk, so nobody has to decide. SCO closes the issue when the damp air has passed.</p>';
+    default:
+      return '<p class="muted">' + (ahead
+        ? 'Nothing to decide yet. SCO opens the issue three hours before the damp air: ' + esc(dayTime(addHours(s.outlook.window.start, -3))) + '.'
+        : 'Nothing to decide. SCO opens an issue when 6 or more damp hours in a row are under way or start within 3 hours.') + '</p>';
+  }
+}
+
+function renderMoved(s) {
+  const moved = s.movedForDamp || [], ahead = s.outlook && s.outlook.window;
+  // the first lot whose old zone is modelled to reach its limit again soon
+  const next = moved.filter((m) => m.again).sort((x, y) => (x.again.at < y.again.at ? -1 : 1))[0];
+  put($('moved'), moved.length && !ahead
+    ? '<p><strong>The air is dry again' + (next ? ', until ' + esc(dayTime(next.again.at)) : '') + '.</strong> ' +
+      (next ? 'Then ' + esc(next.from) + ' is modelled to pass the limit of ' + esc(next.again.limit) + '&nbsp;% once more (' + esc(next.again.peak) + '&nbsp;%). Move back only what is picked before that:' : 'These lots can go back:') +
+      '</p><ul class="movedlist">' + moved.map((m) => '<li><span>' + esc(m.record).replace(/, lot (\w+)$/, ' <span class="muted">$1</span>') +
+      (m.expiryStatus === 'TooSoonToShip' || m.expiryStatus === 'Expired' ? ' <span class="note">cannot ship</span>' : '') +
+      '</span> <button type="button" class="moveback" data-uid="' + esc(m.uid) + '" data-zone="' + esc(m.from) + '">Move back to ' + esc(m.from) + '</button></li>').join('') + '</ul>'
+    : '');
+}
+
+// ---- closed sections: the issue in SCO ------------------------------------------------------------------
 
 function chip(status, resolution) {
   const cls = status === 'closed' ? 'closed' : (status === 'open' ? 'open' : 'workflow');
   return '<span class="chip chip-' + cls + '">' + esc(status) + (resolution ? ' · ' + esc(resolution) : '') + '</span>';
 }
 
-function renderIssue(s) {
+function renderFacts(s) {
   const i = s.issue;
-  const box = $('issue');
   if (!i || !i.uid) {
-    box.innerHTML = '<p class="muted">No issue yet. SCO’s per-minute task opens one when a damp window is due within 3 hours.</p>';
+    put($('issuefacts'), '<p class="muted">No issue yet.</p>');
     return;
   }
-  const a = i.latestAnalysis || {};
-  const note = i.note || {};
-  const task = i.task || {};
-  let html = '<p>' + chip(i.status, i.resolutionType) + ' <span class="muted small">' + esc(i.uid) + '</span></p>';
-  html += '<p>' + esc(i.description) + '</p>';
-  html += '<dl class="facts">';
-  html += '<dt>Damp window</dt><dd>' + esc(i.impactedObjectId) + '</dd>';
-  html += '<dt>Analysis</dt><dd>' + esc(a.status || 'waiting for SCO') + (a.processName ? ' (' + esc(a.processName) + ')' : '') + '</dd>';
-  if (a.severity) html += '<dt>Severity / urgency</dt><dd>' + esc(a.severity) + ' / ' + esc(a.urgency) + ' (scale 1 to 3)</dd>';
-  html += '</dl>';
-  const full = note.analysis || {};
-  if (full.rootCause) html += '<p><strong>Why:</strong> ' + esc(full.rootCause) + '</p>';
-  if (full.impact) html += '<p><strong>Impact:</strong> ' + esc(full.impact) + '</p>';
-  // the full texts of the options (SCO's scenario records keep them cut to their field lengths)
-  const scenarios = (full.options && full.options.length ? full.options : a.scenarios) || [];
-  const canAnswer = a.status === 'workflow' && i.status !== 'closed' && !task.complete;
-  if (scenarios.length) {
-    html += '<div class="options">';
-    scenarios.forEach((o) => {
-      html += '<div class="option' + (o.recommended ? ' recommended' : '') + '"><strong>' + esc(o.optionNumber) + '. ' + esc(o.optionName) + '</strong>' +
-        (o.recommended ? ' <span class="chip chip-open">recommended</span>' : '') + '<br><span class="small">' + esc(o.description) + '</span>' +
-        (canAnswer ? '<br><button type="button" class="decide" data-option="' + esc(o.optionNumber) + '">Shift lead: choose ' + esc(o.optionNumber) + '</button>' : '') + '</div>';
-    });
-    html += '</div>';
-  }
-  if (task.id) {
-    html += '<p class="small">Workflow task ' + esc(task.id) + ' for role “' + esc(task.role) + '”: ' + esc(task.status) +
-      (task.action ? ', answer ' + esc(task.action) : '') + '.</p>';
-  } else if (a.status && a.status !== 'workflow' && i.status !== 'closed') {
-    html += '<p class="small muted">Waiting for SCO to register the workflow task (its per-minute task does this).</p>';
-  }
-  if (note.outcome) html += '<p><strong>Outcome:</strong> ' + esc(note.outcome) + '</p>';
-  if (i.resolutionNote) html += '<p class="small">Resolution note in SCO: ' + esc(i.resolutionNote) + '</p>';
-  box.innerHTML = html;
-  box.querySelectorAll('button.decide').forEach((b) => b.addEventListener('click', () => decide(i.uid, b.dataset.option)));
+  const a = i.latestAnalysis || {}, note = i.note || {}, task = i.task || {}, full = note.analysis || {};
+  const row = (name, html) => (html ? '<dt>' + name + '</dt><dd>' + html + '</dd>' : '');
+  put($('issuefacts'), '<p>' + chip(i.status, i.resolutionType) + ' <span class="mono small">' + esc(i.uid) + '</span>' + (phase.issue ? '' : ' <span class="muted small">of an earlier damp window</span>') + '</p>' +
+    '<p>' + esc(i.description) + '</p><dl class="facts">' +
+    row('Damp window', '<span class="mono small">' + esc(i.impactedObjectId) + '</span>') +
+    row('Analysis', esc(a.status || 'waiting for SCO') + (a.processName ? ' (' + esc(a.processName) + ')' : '')) +
+    row('Severity / urgency', a.severity ? esc(a.severity) + ' / ' + esc(a.urgency) + ' (scale 1 to 3)' : '') +
+    row('Why', esc(full.rootCause)) +
+    row('Impact', esc(full.impact)) +
+    (full.options || []).map((o) => row('Option ' + esc(o.optionNumber), '<strong>' + esc(o.optionName) + '.</strong> ' + esc(o.description))).join('') +
+    row('Workflow task', task.id ? esc(task.id) + ' for role “' + esc(task.role) + '”: ' + esc(task.status) + (task.action ? ', answer ' + esc(task.action) : '') : '') +
+    row('Outcome', esc(note.outcome)) +
+    row('Resolution note', esc(i.resolutionNote)) + '</dl>');
 }
+
+function renderHistory(s) {
+  const rows = (s.issues || []).map((i) => '<tr><td>' + esc(i.created) + '</td><td class="mono small">' + esc(i.window) + '</td><td>' + chip(i.status) + '</td><td>' +
+    esc(i.resolutionType || '') + '</td><td class="num">' + esc(i.severity || '') + '</td><td class="num">' + esc(i.urgency || '') + '</td></tr>');
+  put($('history'), rows.length ? rows.join('') : '<tr><td colspan="6" class="muted">None yet.</td></tr>');
+}
+
+// ---- closed sections: the full tables --------------------------------------------------------------------
 
 function expiryCell(l) {
   if (l.expiryStatus === 'TooSoonToShip') return '<span class="chip chip-open">' + esc(l.daysLeft) + ' days: too soon to ship</span>';
@@ -125,175 +362,160 @@ function expiryCell(l) {
 
 function renderLots(s) {
   const a = s.assessment || {};
-  const lots = a.lots || [];
-  const rows = lots.map((l) => '<tr><td>' + esc(l.productName) + '</td><td class="mono">' + esc(l.uid.slice(0, 8)) + '</td><td>' + esc(l.zoneId) +
+  const rows = (a.lots || []).map((l) => '<tr><td>' + esc(l.productName) + '</td><td class="mono">' + esc(l.uid.slice(0, 8)) + '</td><td>' + esc(l.zoneId) +
     '</td><td class="num">' + fmt.format(l.quantity) + '</td><td class="num">' + esc(l.zonePeak) + ' %</td><td class="num">' + esc(l.criticalRh) + ' %</td><td>' +
     expiryCell(l) + '</td></tr>');
-  $('lots').innerHTML = rows.length ? rows.join('') : '<tr><td colspan="7" class="muted">No lot at risk in the current picture.</td></tr>';
+  put($('lots'), rows.length ? rows.join('') : '<tr><td colspan="7" class="muted">No lot at risk in the current picture.</td></tr>');
   $('expirynote').textContent = a.windowDate
     ? 'Expiry counted on ' + a.windowDate + ', the date of the damp window: lots with 21 days or fewer left are too soon to ship to stores. ' +
       'Climate-room positions go first to goods that can still ship; expired lots get none.'
     : '';
 }
 
-function localText(utc) {
-  if (!utc) return '';
-  const d = new Date(Date.parse(utc) - 5 * 3600000);
-  return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getUTCDay()] + ' ' + d.getUTCDate() + ' ' +
-    ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getUTCMonth()] + ' ' +
-    String(d.getUTCHours()).padStart(2, '0') + ':00';
-}
-
 function lateText(hours) {
   if (!hours) return 'on time';
-  return hours >= 24 ? 'late, ' + Math.round(hours / 24) + ' day' + (Math.round(hours / 24) === 1 ? '' : 's') : 'late, ' + hours + ' h';
+  return hours >= 24 ? 'late, ' + count(Math.round(hours / 24), 'day') : 'late, ' + hours + ' h';
 }
 
 function renderDeliveries(s) {
-  const a = s.assessment || {};
-  const lines = a.deliveries || [];
-  const shipments = new Set(lines.map((d) => d.shipmentUid));
-  const late = new Set(lines.filter((d) => d.hoursLate > 0).map((d) => d.shipmentUid));
+  const a = s.assessment || {}, lines = a.deliveries || [];
+  const shipments = distinct(lines.map((d) => d.shipmentUid)).length;
+  const late = distinct(lines.filter((d) => d.hoursLate > 0).map((d) => d.shipmentUid)).length;
   const risky = lines.filter((d) => d.atRisk).length;
   $('deliveriesnote').textContent = a.window && a.window.start
-    ? shipments.size + ' SCO supply shipment' + (shipments.size === 1 ? '' : 's') + ' due at the DC during the rest of the damp window (times from SCO, shown in EST), unloaded in goods-in zone ' +
-      (a.goodsInZone || '?') + '. ' + risky + ' line' + (risky === 1 ? '' : 's') + ' at risk; ' + late.size + ' deliver' + (late.size === 1 ? 'y' : 'ies') + ' late against the committed date.'
+    ? count(shipments, 'SCO supply shipment') + ' due to arrive at the DC during the rest of the damp window (times from SCO, shown in EST), unloaded in goods-in zone ' +
+      (a.goodsInZone || '?') + '. ' + count(risky, 'line') + ' at risk; ' + count(late, 'delivery', 'deliveries') + ' later than promised (the committed date).'
     : 'No damp window ahead.';
-  const rows = lines.map((d) => '<tr' + (d.atRisk ? ' class="risk"' : '') + '><td>' + esc(localText(d.eta)) + '</td><td>' + esc(d.supplierName) + '</td><td>' +
+  const rows = lines.map((d) => '<tr' + (d.atRisk ? ' class="risk"' : '') + '><td>' + esc(shortTime(d.eta)) + '</td><td>' + esc(d.supplierName) + '</td><td>' +
     (d.hoursLate > 0 ? '<span class="chip chip-open">' + esc(lateText(d.hoursLate)) + '</span>' : 'on time') + '</td><td>' + esc(d.productName) + '</td><td class="num">' +
     fmt.format(d.quantity) + '</td><td class="num">' + (d.zoneRh === null || d.zoneRh === undefined ? '' : esc(d.zoneRh) + ' %') + '</td><td class="num">' +
     (d.criticalRh === null || d.criticalRh === undefined ? '' : esc(d.criticalRh) + ' %') + '</td><td>' + (d.receivingZone ? '<strong>' + esc(d.receivingZone) + '</strong>' : (d.atRisk ? '<span class="muted">at risk</span>' : '')) + '</td></tr>');
-  $('deliveries').innerHTML = rows.length ? rows.join('') : '<tr><td colspan="8" class="muted">No supplier delivery is due during the damp window.</td></tr>';
+  put($('deliveries'), rows.length ? rows.join('') : '<tr><td colspan="8" class="muted">No supplier delivery is due to arrive during the damp window.</td></tr>');
 }
+
+const KEYS = { D1: 'd1', D2: 'd2', C: 'zc' };
+const colorOf = (zone) => 'var(--' + (KEYS[zone] || 'rack') + ')';
 
 function renderZones(s) {
   const peaks = (s.assessment && s.assessment.zonePeaks) || {};
-  $('zones').innerHTML = (s.zones || []).map((z) => '<tr><td><span class="swatch" style="background:' + (ZONE_COLORS[z.zoneId] || 'gray') + '"></span>' +
-    esc(z.zoneId) + ' ' + esc(z.name) + (peaks[z.zoneId] ? ' <span class="muted small">peak ' + peaks[z.zoneId].peak + ' %</span>' : '') +
-    '</td><td class="num">' + esc(z.draftFactor) + '</td><td class="num">' + esc(z.lots) + '</td><td class="num">' + esc(z.free) + '</td></tr>').join('');
+  put($('zones'), (s.zones || []).map((z) => '<tr><td><span class="key" style="background:' + colorOf(z.zoneId) + '"></span>' +
+    esc(z.zoneId) + ' ' + esc(z.name) + (peaks[z.zoneId] ? ' <span class="muted small">peak ' + esc(peaks[z.zoneId].peak) + ' %</span>' : '') +
+    '</td><td class="num">' + esc(z.draftFactor) + '</td><td class="num">' + esc(z.lots) + '</td><td class="num">' + esc(z.free) + '</td></tr>').join(''));
 }
 
-function renderHistory(s) {
-  const rows = (s.issues || []).map((i) => '<tr><td>' + esc(i.created) + '</td><td class="mono small">' + esc(i.window) + '</td><td>' + chip(i.status) + '</td><td>' +
-    esc(i.resolutionType || '') + '</td><td class="num">' + esc(i.severity || '') + '</td><td class="num">' + esc(i.urgency || '') + '</td></tr>');
-  $('history').innerHTML = rows.length ? rows.join('') : '<tr><td colspan="6" class="muted">None yet.</td></tr>';
+// ---- the chart -------------------------------------------------------------------------------------------
+
+let chartData = null;
+
+// The limit of the goods at risk, also after they have been moved (from the issue's analysis).
+function goodsLimit() {
+  const a = (state && state.assessment) || {}, full = (phase.issue && phase.issue.note && phase.issue.note.analysis) || {};
+  const limits = (a.lots && a.lots.length ? a.lots : full.lots || []).map((l) => l.criticalRh).filter(Boolean);
+  return limits.length ? Math.min.apply(null, limits) : 0;
+}
+
+// The width of an axis label in the font the reader has.
+function labelWidth(words) {
+  const pen = document.createElement('canvas').getContext('2d');
+  pen.font = '600 11.5px ' + getComputedStyle(document.body).fontFamily;
+  return pen.measureText(words).width;
 }
 
 function renderChart(series) {
-  const W = 900, H = 300, L = 40, R = 10, T = 10, B = 30;
+  chartData = series;
+  const box = $('chart'), limit = goodsLimit(), now = series.now || '';
+  const limitText = 'limit of the goods ' + limit + ' %', dampText = 'damp from 85 %';
+  const W = Math.max(300, box.clientWidth), H = 200, narrow = W < 620, L = narrow ? 46 : Math.ceil(labelWidth(limit ? limitText : dampText)) + 12, R = 14, T = 8, B = 26;
   const t0 = Date.parse(series.from), t1 = Date.parse(series.to);
   const x = (t) => L + (Date.parse(t) - t0) / (t1 - t0) * (W - L - R);
-  const y = (v) => T + (100 - v) / (100 - 30) * (H - T - B);
-  const line = (points, color, dash) => points.length ? '<polyline fill="none" stroke="' + color + '" stroke-width="2"' + (dash ? ' stroke-dasharray="4 3"' : '') +
-    ' points="' + points.map((p) => x(p.time).toFixed(1) + ',' + y(Math.max(30, p.rh)).toFixed(1)).join(' ') + '"/>' : '';
-  let svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">';
+  const y = (v) => T + (100 - Math.max(30, v)) / 70 * (H - T - B);
+  const line = (points, color, width) => (points && points.length ? '<polyline fill="none" stroke="' + color + '" stroke-width="' + width + '" stroke-linejoin="round" stroke-linecap="round" points="' +
+    points.map((p) => x(p.time).toFixed(1) + ',' + y(p.rh).toFixed(1)).join(' ') + '"/>' : '');
+  const text = (tx, ty, anchor, cls, words) => '<text x="' + tx.toFixed(1) + '" y="' + ty.toFixed(1) + '" text-anchor="' + anchor + '" class="' + cls + '">' + esc(words) + '</text>';
+  let svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" xmlns="http://www.w3.org/2000/svg">';
   if (series.window && series.window.start) {
     const xs = Math.max(L, x(series.window.start)), xe = Math.min(W - R, x(series.window.end));
-    if (xe > xs) svg += '<rect x="' + xs + '" y="' + T + '" width="' + (xe - xs) + '" height="' + (H - T - B) + '" fill="var(--window)"/>';
+    if (xe > xs) {
+      svg += '<rect x="' + xs.toFixed(1) + '" y="' + T + '" width="' + (xe - xs).toFixed(1) + '" height="' + (H - T - B) + '" fill="var(--window)"/>';
+      if (xe - xs > 70) svg += text((xs + xe) / 2, H - B - 6, 'middle', 'axis', 'damp air');
+    }
   }
-  [40, 60, 85, 100].forEach((v) => {
-    svg += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="var(--line)"' + (v === 85 ? ' stroke-dasharray="6 4"' : '') + '/>';
-    svg += '<text x="4" y="' + (y(v) + 4) + '" class="axis">' + v + '%</text>';
+  [40, 60, 100].filter((v) => v !== limit).forEach((v) => {
+    svg += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(v).toFixed(1) + '" y2="' + y(v).toFixed(1) + '" class="grid-line"/>' + text(L - 8, y(v) + 4, 'end', 'axis', v + ' %');
   });
-  for (let h = 0; h <= (t1 - t0) / 3600000; h += 6) {
-    const t = hoursFrom(series.from, h);
-    const local = new Date(Date.parse(t) - 5 * 3600000);
-    const anchor = x(t) > W - R - 40 ? 'end' : (x(t) < L + 40 ? 'start' : 'middle');
-    svg += '<text x="' + x(t) + '" y="' + (H - 8) + '" class="axis" text-anchor="' + anchor + '">' + ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][local.getUTCDay()] + ' ' +
-      String(local.getUTCHours()).padStart(2, '0') + ':00</text>';
+  [[85, dampText], [limit, limitText]].filter((r) => r[0]).forEach((r) => {
+    svg += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(r[0]).toFixed(1) + '" y2="' + y(r[0]).toFixed(1) + '" class="ref-line"/>' +
+      text(L - 8, y(r[0]) + 4, 'end', 'axis strong', narrow ? r[0] + ' %' : r[1]);
+  });
+  for (let h = 0; h <= (t1 - t0) / HOUR; h += 6) {
+    if (narrow && h !== 12 && h !== 24) continue;
+    const t = addHours(series.from, h), anchor = x(t) > W - R - 40 ? 'end' : (x(t) < L + 30 ? 'start' : 'middle');
+    svg += text(x(t), H - 8, anchor, t === now ? 'axis strong' : 'axis', DAYS[est(t).getUTCDay()].slice(0, 3) + ' ' + hourText(t) + (t === now ? ', now' : ''));
   }
-  svg += line(series.outdoor || [], 'var(--outdoor)');
-  svg += line(series.compare || [], 'var(--compare)', true);
-  Object.keys(series.zones || {}).forEach((z) => { svg += line(series.zones[z], ZONE_COLORS[z] || 'gray'); });
-  if (series.now) svg += '<line x1="' + x(series.now) + '" x2="' + x(series.now) + '" y1="' + T + '" y2="' + (H - B) + '" stroke="var(--fg)" stroke-width="1.5"/>';
-  svg += '</svg>';
-  $('chart').innerHTML = svg;
-  const items = [['Outdoor', 'var(--outdoor)']];
-  if ((series.compare || []).length) items.push(['Outdoor, NWS (second source)', 'var(--compare)']);
-  Object.keys(series.zones || {}).forEach((z) => items.push(['Zone ' + z, ZONE_COLORS[z] || 'gray']));
-  $('legend').innerHTML = items.map((i) => '<span><span class="swatch" style="background:' + i[1] + '"></span>' + esc(i[0]) + '</span>').join(' ') +
-    ' <span class="muted small">Shaded: damp window. Vertical line: clock. Dashed: 85 %.</span>';
+  if (now) svg += '<line x1="' + x(now).toFixed(1) + '" x2="' + x(now).toFixed(1) + '" y1="' + T + '" y2="' + (H - B) + '" class="now-line"/>';
+  const zones = Object.keys(series.zones || {}).sort((a, b) => (KEYS[a] ? 1 : 0) - (KEYS[b] ? 1 : 0));
+  zones.forEach((z) => { svg += line(series.zones[z], colorOf(z), KEYS[z] ? 2 : 1.5); });
+  svg += line(series.compare, 'var(--rack)', 1.5) + line(series.outdoor, 'var(--outdoor)', 2);
+  // one direct label: the highest indoor value of the damp window
+  let top = null;
+  zones.forEach((z) => (series.zones[z] || []).forEach((p) => {
+    if (series.window && p.time >= series.window.start && p.time < series.window.end && (!top || p.rh > top.rh)) top = { rh: p.rh, time: p.time, zone: z };
+  }));
+  if (top) svg += '<circle cx="' + x(top.time).toFixed(1) + '" cy="' + y(top.rh).toFixed(1) + '" r="4.5" class="dot" fill="' + colorOf(top.zone) + '"/>' + text(x(top.time), y(top.rh) - 9, 'middle', 'axis strong', top.zone + ' ' + top.rh + ' %');
+  box.innerHTML = svg + '</svg><div class="cross" hidden></div><div class="tip" hidden></div>';
+
+  const names = {}, items = [['outdoors', 'var(--outdoor)']];
+  zones.forEach((z) => { names[z] = zoneName(state, z); });
+  Object.keys(KEYS).filter((z) => names[z]).forEach((z) => items.push([names[z], colorOf(z)]));
+  const racks = zones.filter((z) => !KEYS[z]);
+  if (racks.length) items.push(['racks ' + racks.join(', '), 'var(--rack)']);
+  if ((series.compare || []).length) items.push(['outdoors, second source', 'var(--rack)']);
+  put($('legend'), items.map((i) => '<span><span class="key" style="background:' + i[1] + '"></span>' + esc(i[0]) + '</span>').join(''));
+
+  // the readout: every series at the hour under the pointer
+  const rows = [['outdoors', 'var(--outdoor)', series.outdoor || []]].concat(zones.map((z) => [names[z], colorOf(z), series.zones[z]]));
+  const tip = box.querySelector('.tip'), cross = box.querySelector('.cross');
+  box.onpointerleave = () => { tip.hidden = cross.hidden = true; };
+  box.onpointermove = (e) => {
+    const left = e.clientX - box.getBoundingClientRect().left;
+    const hour = Math.round((left - L) / (W - L - R) * (t1 - t0) / HOUR);
+    if (hour < 0 || hour > (t1 - t0) / HOUR) return box.onpointerleave();
+    const t = addHours(series.from, hour);
+    const values = rows.map((r) => [r[0], r[1], r[2].find((p) => p.time === t)]).filter((r) => r[2]).sort((a, b) => b[2].rh - a[2].rh);
+    if (!values.length) return box.onpointerleave();
+    tip.innerHTML = '<strong>' + esc(dayTime(t)) + '</strong>' + values.map((v) => '<br><span class="key" style="background:' + v[1] + '"></span><b>' + esc(v[2].rh) + ' %</b> ' + esc(v[0])).join('');
+    tip.hidden = cross.hidden = false;
+    cross.style.cssText = 'left:' + x(t) + 'px;top:' + T + 'px;height:' + (H - T - B) + 'px';
+    tip.style.left = Math.min(W - tip.offsetWidth - 4, Math.max(0, x(t) < W / 2 ? x(t) + 12 : x(t) - tip.offsetWidth - 12)) + 'px';
+    return null;
+  };
 }
 
-let auditFilter = { field: '', uid: '', label: '' };
+// ---- closed sections: field history -----------------------------------------------------------------------
 
-function renderMoved(s) {
-  const moved = s.movedForDamp || [];
-  const damp = s.outlook && s.outlook.level === 'High';
-  $('moved').innerHTML = moved.length
-    ? '<p><strong>Moved for damp air:</strong></p><ul class="movedlist">' + moved.map((m) => '<li>' + esc(m.record) + ': ' + esc(m.from) + ' &rarr; ' + esc(m.to) +
-      ' <button type="button" class="moveback" data-uid="' + esc(m.uid) + '" data-zone="' + esc(m.from) + '"' + (damp ? ' disabled title="The damp window is still under way"' : '') +
-      '>Move back to ' + esc(m.from) + '</button></li>').join('') + '</ul>'
-    : '';
-  $('moved').querySelectorAll('button.moveback').forEach((b) => b.addEventListener('click', () => moveBack(b.dataset.uid, b.dataset.zone)));
-}
+const auditFilter = { uid: '', label: '' };
 
 function renderAudit(data) {
-  const select = $('auditfield');
-  const fields = data.fields || [];
-  const current = select.value;
-  select.innerHTML = '<option value="">all watched fields</option>' + fields.filter((f) => f.enabled).map((f) =>
-    '<option value="' + esc(f.object + '.' + f.field) + '">' + esc(f.label) + '</option>').join('');
+  const select = $('auditfield'), fields = data.fields || [], current = select.value;
+  put(select, '<option value="">all watched fields</option>' + fields.filter((f) => f.enabled).map((f) =>
+    '<option value="' + esc(f.object + '.' + f.field) + '">' + esc(f.label) + '</option>').join(''));
   select.value = current;
-  $('watches').innerHTML = fields.map((f) => '<li><label><input type="checkbox" data-object="' + esc(f.object) + '" data-field="' + esc(f.field) + '"' +
+  put($('watches'), fields.map((f) => '<li><label><input type="checkbox" data-object="' + esc(f.object) + '" data-field="' + esc(f.field) + '"' +
     (f.enabled ? ' checked' : '') + '> ' + esc(f.label) + ' <span class="mono muted">' + esc(f.object + '.' + f.field) + '</span>' +
-    (f.available ? '' : ' <span class="muted">(not in the data model yet)</span>') + '</label></li>').join('');
-  $('watches').querySelectorAll('input[type=checkbox]').forEach((c) => c.addEventListener('change', () =>
-    api('audit/fields', { method: 'PUT', body: JSON.stringify({ object: c.dataset.object, field: c.dataset.field, enabled: c.checked }) }).then(refreshAudit).catch(showError)));
-  $('auditfilter').innerHTML = auditFilter.uid ? 'Showing ' + esc(auditFilter.label) + ' <button type="button" id="auditall">Show all</button>' : 'Click a record to see its history.';
-  if ($('auditall')) $('auditall').addEventListener('click', () => { auditFilter.uid = ''; auditFilter.label = ''; refreshAudit(); });
+    (f.available ? '' : ' <span class="muted">(not in the data model yet)</span>') + '</label></li>').join(''));
+  put($('auditfilter'), auditFilter.uid ? 'Showing ' + esc(auditFilter.label) + ' <button type="button" id="auditall">Show all</button>' : 'Click a record to see its history.');
   $('showsetuplabel').textContent = 'show the ' + fmt.format(data.setupEntries || 0) + ' initial values from the own dataset';
   const rows = (data.changes || []).map((c) => '<tr' + (c.detected ? ' class="outside"' : '') + '><td class="small when">' + esc((c.changedAt || '').slice(5, 16).replace('-', '/')) +
-    (c.clockAt ? '<br><span class="muted">clock ' + esc(localText(c.clockAt).replace(/ \d+ [A-Z][a-z]{2} /, ' ')) + '</span>' : '') + '</td><td><a href="#" class="record" data-uid="' + esc(c.uid) +
+    (c.clockAt ? '<br><span class="muted">clock ' + esc(shortTime(c.clockAt).replace(/ \d+ [A-Z][a-z]{2} /, ' ')) + '</span>' : '') + '</td><td><a href="#" class="record" data-uid="' + esc(c.uid) +
     '" data-label="' + esc(c.record) + '">' + esc(c.record) + '</a></td><td>' + esc(c.fieldLabel) + '</td><td>' + (c.from === '' ? '<span class="muted">none</span>' : esc(c.from)) +
     '</td><td>' + (c.to === '' ? '<span class="muted">none</span>' : '<strong>' + esc(c.to) + '</strong>') + '</td><td>' + (c.changedBy ? esc(c.changedBy) : '<em class="muted">unknown</em>') +
     '</td><td class="small">' + esc(c.channel) + '</td><td class="small">' + esc(c.reason) + (c.issueUid ? '<br><span class="muted">SCO issue ' + esc(c.issueUid.slice(0, 8)) +
     (c.decision ? ', option ' + esc(c.decision) : '') + '</span>' : '') + '</td></tr>');
-  $('audit').innerHTML = rows.length ? rows.join('') : '<tr><td colspan="8" class="muted">No change recorded since the setup.</td></tr>';
-  $('audit').querySelectorAll('a.record').forEach((a) => a.addEventListener('click', (e) => {
-    e.preventDefault();
-    auditFilter.uid = a.dataset.uid;
-    auditFilter.label = a.dataset.label;
-    refreshAudit();
-  }));
-}
-
-function renderFeed(f) {
-  const p = f.polls || {};
-  const issues = f.issues || [];
-  const open = issues.find((i) => i.uid === f.openIssue);
-  $('feedstatus').innerHTML = (p.streak
-    ? '<span class="chip chip-bad">' + esc(p.streak) + ' poll' + (p.streak === 1 ? '' : 's') + ' in a row without the first weather source</span> '
-    : '<span class="chip chip-closed">feed OK</span> ') +
-    esc(p.firstSourceAnswered + ' of ' + p.count + ' polls in the last ' + f.hours + ' h got their first source. ') +
-    (open ? '<strong>SCO issue ' + esc(open.uid) + ' is open:</strong> ' + esc(open.description)
-      : (issues.length ? 'Last feed issue in SCO: ' + esc(issues[0].uid) + ', ' + esc(issues[0].status) + (issues[0].resolutionType ? ' · ' + esc(issues[0].resolutionType) : '') + '.'
-        : 'No feed issue in SCO. One opens after ' + esc(f.threshold) + ' polls in a row without the first source.'));
-  const errors = f.errors || [];
-  $('feederrors').innerHTML = errors.length ? errors.slice(0, 8).map((e) => '<tr><td class="small">' + esc(e.host) + '</td><td class="mono small" title="' + esc(e.example) + '">' +
-    esc(e.pattern) + '</td><td class="num">' + esc(e.count) + '</td><td class="small when">' + esc((e.last || '').slice(5, 16).replace('-', '/')) + '</td></tr>').join('')
-    : '<tr><td colspan="4" class="muted">No error in the last ' + esc(f.hours) + ' h.</td></tr>';
-  const hosts = f.hosts || [];
-  $('feedhosts').innerHTML = hosts.length ? hosts.map((h) => '<tr><td class="small">' + esc(h.host) + '</td><td class="num">' + esc(h.calls) + '</td><td class="num">' +
-    (h.errors ? '<strong>' + esc(h.errors) + '</strong>' : '0') + '</td></tr>').join('') : '<tr><td colspan="3" class="muted">No calls yet.</td></tr>';
-  $('drillbar').hidden = !!(state && state.clock && state.clock.mode === 'live');
-}
-
-function refreshFeed() {
-  return api('feed').then(renderFeed).catch(showError);
-}
-
-function feedDrill(path, body) {
-  document.body.classList.add('busy');
-  return api(path, { method: 'POST', body: JSON.stringify(body || {}) })
-    .then((f) => { renderFeed(f); return refresh(); })
-    .catch(showError)
-    .finally(() => document.body.classList.remove('busy'));
+  put($('audit'), rows.length ? rows.join('') : '<tr><td colspan="8" class="muted">No change recorded since the setup.</td></tr>');
 }
 
 function refreshAudit() {
-  const q = [];
-  const field = $('auditfield').value;
+  const q = [], field = $('auditfield').value;
   if (field) q.push('object=' + encodeURIComponent(field.split('.')[0]), 'field=' + encodeURIComponent(field.split('.')[1]));
   if (auditFilter.uid) q.push('uid=' + encodeURIComponent(auditFilter.uid));
   // a record's own history always starts with its initial value; the general list leaves those out unless asked
@@ -302,70 +524,173 @@ function refreshAudit() {
   return api('audit/changes?' + q.join('&')).then(renderAudit).catch(showError);
 }
 
-function moveBack(uid, zone) {
-  document.body.classList.add('busy');
-  return api('humidity/lots/' + encodeURIComponent(uid) + '/zone', { method: 'POST', body: JSON.stringify({ zone: zone, reason: 'Damp air has passed: back to ' + zone + ' for picking.' }) })
-    .then(() => refresh())
-    .catch(showError)
-    .finally(() => document.body.classList.remove('busy'));
+function watchField(object, field, enabled) {
+  return api('audit/fields', { method: 'PUT', body: JSON.stringify({ object: object, field: field, enabled: enabled }) })
+    .then(() => { clearError(); return refreshAudit(); })
+    .catch((e) => { showError(e, true); written.delete($('watches')); return refreshAudit(); });
 }
 
-function render(s) {
+// ---- closed sections: the weather feed ----------------------------------------------------------------------
+
+function renderSource(s) {
+  const o = s.outlook || {}, kpi = s.kpis && s.kpis.HGuardDampHoursAhead, has = kpi !== '' && kpi !== undefined;
+  $('damphours').textContent = (has ? kpi : o.dampHoursAhead) + ' h' + (has ? ' (SCO KPI)' : '');
+  $('source').textContent = o.source || '';
+  $('endpoint').textContent = o.endpoint || '';
+}
+
+function renderFeed(f) {
+  const p = f.polls || {}, issues = f.issues || [], open = issues.find((i) => i.uid === f.openIssue);
+  put($('feedstatus'), (p.streak
+    ? '<span class="chip chip-bad">' + esc(count(p.streak, 'poll')) + ' in a row without the first weather source</span> '
+    : '<span class="chip chip-closed">feed OK</span> ') +
+    esc(p.firstSourceAnswered + ' of ' + p.count + ' polls in the last ' + f.hours + ' h got their first source. ') +
+    (open ? '<strong>SCO issue ' + esc(open.uid) + ' is open:</strong> ' + esc(open.description)
+      : (issues.length ? 'Last feed issue in SCO: ' + esc(issues[0].uid) + ', ' + esc(issues[0].status) + (issues[0].resolutionType ? ' · ' + esc(issues[0].resolutionType) : '') + '.'
+        : 'No feed issue in SCO. One opens after ' + esc(f.threshold) + ' polls in a row without the first source.')));
+  const errors = f.errors || [], hosts = f.hosts || [];
+  put($('feederrors'), errors.length ? errors.slice(0, 8).map((e) => '<tr><td class="small">' + esc(e.host) + '</td><td class="mono small" title="' + esc(e.example) + '">' +
+    esc(e.pattern) + '</td><td class="num">' + esc(e.count) + '</td><td class="small when">' + esc((e.last || '').slice(5, 16).replace('-', '/')) + '</td></tr>').join('')
+    : '<tr><td colspan="4" class="muted">No error in the last ' + esc(f.hours) + ' h.</td></tr>');
+  put($('feedhosts'), hosts.length ? hosts.map((h) => '<tr><td class="small">' + esc(h.host) + '</td><td class="num">' + esc(h.calls) + '</td><td class="num">' +
+    (h.errors ? '<strong>' + esc(h.errors) + '</strong>' : '0') + '</td></tr>').join('') : '<tr><td colspan="3" class="muted">No calls yet.</td></tr>');
+  $('drillbar').hidden = !!(state && state.clock && state.clock.mode === 'live');
+}
+
+const refreshFeed = () => api('feed').then(renderFeed).catch(showError);
+
+// ---- refresh ---------------------------------------------------------------------------------------------------
+
+// Answers can arrive out of order: an older picture never replaces a newer one.
+let asked = 0, shown = 0;
+function show(ticket, s) {
+  if (ticket < shown) return false;
+  shown = ticket;
   state = s;
+  const before = phase.name;
+  phase = phaseOf(s);
   renderHeader(s);
+  renderSteps(s);
   renderOutlook(s);
-  renderIssue(s);
+  renderRisk(s);
+  put($('issue'), decisionHtml(s));
+  renderMoved(s);
+  renderFacts(s);
+  renderHistory(s);
   renderLots(s);
   renderDeliveries(s);
   renderZones(s);
-  renderMoved(s);
-  renderHistory(s);
-  if (s.clock.now !== lastClock) {
-    lastClock = s.clock.now;
+  renderSource(s);
+  tick();
+  const key = [s.clock.mode, s.clock.now, goodsLimit()].join(' ');
+  if (key !== lastClock) {
+    lastClock = key;
     api('humidity/series').then(renderChart).catch(showError);
   }
+  return before !== phase.name;
 }
 
-function refresh() {
-  return api('humidity/').then((s) => { showError(null); render(s); return Promise.all([refreshAudit(), refreshFeed()]); }).catch(showError);
+let timer = 0, round = 0;
+function refresh(everything) {
+  const ticket = ++asked;
+  return api('humidity/').then((s) => {
+    const moved = show(ticket, s);
+    showError(null);
+    return moved || everything ? Promise.all([refreshAudit(), refreshFeed()]) : null;
+  }).catch(showError);
 }
+
+// Every ten seconds; more often while SCO is at work, then with the history and the feed every third time.
+function loop() {
+  const busy = WAITING.indexOf(phase.name) >= 0;
+  round += 1;
+  clearTimeout(timer);
+  timer = setTimeout(() => refresh(!busy || round % 3 === 0).then(loop), phase.name === 'acting' ? 2000 : busy ? 4000 : 10000);
+}
+
+// ---- what people click ------------------------------------------------------------------------------------------
+
+function act(work) {
+  document.body.classList.add('busy');
+  clearError();
+  return work().catch((e) => showError(e, true)).then(() => { document.body.classList.remove('busy'); loop(); });
+}
+
+const post = (path, body) => api(path, { method: 'POST', body: JSON.stringify(body || {}) });
 
 function replay(body) {
-  document.body.classList.add('busy');
-  return api('humidity/replay', { method: 'POST', body: JSON.stringify(body) })
-    .then((s) => { showError(null); render(s); return refreshAudit(); })
-    .catch(showError)
-    .finally(() => document.body.classList.remove('busy'));
+  return act(() => {
+    const ticket = ++asked;
+    return post('humidity/replay', body).then((s) => { show(ticket, s); return refreshAudit(); });
+  });
 }
 
 function decide(uid, option) {
-  document.body.classList.add('busy');
-  return api('humidity/issues/' + encodeURIComponent(uid) + '/decision', { method: 'POST', body: JSON.stringify({ option: option }) })
-    .then(() => refresh())
-    .catch(showError)
-    .finally(() => document.body.classList.remove('busy'));
+  deciding = { uid: uid, option: option };
+  show(++asked, state);
+  return act(() => post('humidity/issues/' + encodeURIComponent(uid) + '/decision', { option: option })
+    .catch((e) => { deciding = null; show(++asked, state); throw e; })
+    .then(() => { deciding = null; return refresh(true); }));
 }
 
-document.querySelectorAll('#replaybar button').forEach((b) => b.addEventListener('click', () => {
-  if (b.dataset.reset) return replay({ reset: true });
-  if (b.dataset.hours) return replay({ hours: Number(b.dataset.hours) });
-  if (b.dataset.local && state && state.clock.replay) {
-    // replay hours are counted from Sunday 00:00 local; the first replay hour is Sunday 18:00
-    return replay({ to: hoursFrom(state.clock.replay.first, Number(b.dataset.local) - 18) });
-  }
-  return null;
-}));
+function moveBack(uid, zone) {
+  return act(() => post('humidity/lots/' + encodeURIComponent(uid) + '/zone', { zone: zone, reason: 'Damp air has passed: back to ' + zone + ' for picking.' })
+    .then(() => refresh(true)));
+}
 
+const feedDrill = (path, body) => act(() => post(path, body).then((f) => { renderFeed(f); return refresh(true); }));
+
+$('replaybar').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b || !state) return;
+  if (b.dataset.reset) replay({ reset: true });
+  else if (b.dataset.hours) replay({ hours: Number(b.dataset.hours) });
+  else if (b.dataset.local && state.clock.replay) replay({ to: replayTime(b.dataset.local) });
+});
+$('issue').addEventListener('click', (e) => {
+  const b = e.target.closest('button.decide');
+  if (b && phase.issue && !deciding) decide(phase.issue.uid, b.dataset.option);
+});
+$('moved').addEventListener('click', (e) => {
+  const b = e.target.closest('button.moveback');
+  if (b) moveBack(b.dataset.uid, b.dataset.zone);
+});
+$('audit').addEventListener('click', (e) => {
+  const a = e.target.closest('a.record');
+  if (!a) return;
+  e.preventDefault();
+  auditFilter.uid = a.dataset.uid;
+  auditFilter.label = a.dataset.label;
+  refreshAudit();
+});
+$('auditfilter').addEventListener('click', (e) => {
+  if (!e.target.closest('#auditall')) return;
+  auditFilter.uid = auditFilter.label = '';
+  refreshAudit();
+});
+$('watches').addEventListener('change', (e) => watchField(e.target.dataset.object, e.target.dataset.field, e.target.checked));
+$('watchform').addEventListener('submit', (e) => {
+  e.preventDefault();
+  watchField($('watchobject').value.trim(), $('watchfield').value.trim(), true).then(() => { $('watchobject').value = $('watchfield').value = ''; });
+});
 $('auditfield').addEventListener('change', refreshAudit);
 $('showsetup').addEventListener('change', refreshAudit);
 $('drill').addEventListener('click', () => feedDrill('feed/drill', { polls: 3 }));
 $('enddrill').addEventListener('click', () => feedDrill('feed/drill/end'));
-$('watchform').addEventListener('submit', (e) => {
-  e.preventDefault();
-  api('audit/fields', { method: 'PUT', body: JSON.stringify({ object: $('watchobject').value.trim(), field: $('watchfield').value.trim(), enabled: true }) })
-    .then(() => { $('watchobject').value = ''; $('watchfield').value = ''; showError(null); return refreshAudit(); })
-    .catch(showError);
-});
 
-refresh();
-setInterval(refresh, 10000);
+// A link to a closed section (#fieldhistory, #scoissue, #tables, #weather, #inside) opens it.
+function openSection() {
+  const section = /^#[a-z]+$/.test(location.hash) && document.querySelector('details' + location.hash);
+  if (!section) return;
+  section.open = true;
+  section.scrollIntoView({ behavior: 'smooth' });
+}
+addEventListener('hashchange', openSection);
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('a[href^="#"]');
+  if (a && a.getAttribute('href') === location.hash) openSection(); // a second click on the same link
+});
+addEventListener('resize', () => { if (chartData) requestAnimationFrame(() => renderChart(chartData)); });
+openSection();
+setInterval(tick, 1000);
+refresh(true).then(loop);
