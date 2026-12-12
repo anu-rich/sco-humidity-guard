@@ -54,14 +54,21 @@ ClassMethod Load(dir As %String = "", Output loadedNow As %Boolean, verbose As %
 			$$$ThrowStatus($$$ERROR($$$GeneralError, "SC_Data already holds rows that are not this dataset; load into an empty SCO instance"))
 		}
 
-		set added = {}, problems = "", total = 0, iter = manifest.tables.%GetIterator()
+		// LOAD DATA needs IRIS's Java server. On a slow machine it starts later than SQL waits for it (SQLCODE -219),
+		// so wait for it, at most three minutes in all, instead of giving up
+		set added = {}, problems = "", total = 0, patience = $zhorolog + 180, iter = manifest.tables.%GetIterator()
 		while iter.%GetNext(.k, .t) {
 			set t1 = $zhorolog, before = ..Count(t.table)
 			set cols = ""
 			for i = 0:1:t.columns.%Size() - 1 { set cols = cols_$select(i:",", 1:"")_""""_t.columns.%Get(i)_"""" }
 			set sql = "LOAD DATA FROM FILE '"_t.csv_"' INTO SC_Data."""_t.table_"""("_cols_") VALUES ("_cols_") "_
 				"USING {""from"":{""file"":{""header"":""1""}}}"
-			set rs = ##class(%SQL.Statement).%ExecDirect(, sql)
+			for {
+				set rs = ##class(%SQL.Statement).%ExecDirect(, sql)
+				quit:(rs.%SQLCODE '= -219)||($zhorolog > patience)
+				if verbose write "  waiting for IRIS's Java server, which LOAD DATA needs", !
+				hang 2
+			}
 			set n = ..Count(t.table) - before, total = total + n
 			do added.%Set(t.table, n)
 			if verbose write "  ", $justify(n, 6), " / ", $justify(t.rows, 6), "  ", t.table, "  (", $fnumber($zhorolog - t1, "", 2), " s)", !
