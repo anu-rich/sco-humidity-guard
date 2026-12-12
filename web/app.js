@@ -13,6 +13,7 @@ const api = (path, options) => fetch('../api/v1/' + path, Object.assign({ creden
 
 const $ = (id) => document.getElementById(id);
 const fmt = new Intl.NumberFormat('en-US');
+const money = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const esc = (s) => String(s === undefined || s === null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const count = (n, one, many) => fmt.format(n) + ' ' + (n === 1 ? one : many || one + 's');
 
@@ -93,9 +94,11 @@ function phaseOf(s) {
   return { name: 'analysing', issue: issue };
 }
 
-// Whether an option moves lots: A is the climate room, another one names the zone it moves them to.
-const movesLots = (option) => option === 'A' ||
-  ((((phase.issue || {}).note || {}).analysis || {}).options || []).some((o) => o.optionNumber === option && o.zone);
+// Whether an option moves lots: then it names the zone (in an issue opened by version 1.1.0, option A moves them).
+const movesLots = (option) => {
+  const chosen = ((((phase.issue || {}).note || {}).analysis || {}).options || []).find((o) => o.optionNumber === option) || {};
+  return chosen.action ? !!chosen.zone : option === 'A';
+};
 
 let since = { key: '', at: 0 };
 function renderSteps(s) {
@@ -175,11 +178,17 @@ function renderOutlook(s) {
     text = 'No damp window ahead.';
     facts = count(o.dampHoursAhead, 'damp hour') + ' in the next 24, but never 6 in a row.';
   }
-  const a = s.assessment || {};
+  const a = s.assessment || {}, hours = distinct((a.deliveries || []).map((d) => d.eta)), trucks = [];
+  if (a.deliveriesDue) {
+    trucks.push(count(a.deliveriesDue, 'supplier delivery is', 'supplier deliveries are') + ' due to arrive ' +
+      (hours.length === 1 ? 'on ' + dayTime(hours[0]).replace(' ', ' at ') : 'in these hours') + ', ' + (a.lateDeliveries || 'none') + ' of them later than promised.');
+    // the contest's dataset has the same time for every truck
+    trucks.push('The dataset says 09:00 without a time zone, and SCO reads it as UTC. Read as local time, ' +
+      (a.deliveriesAtRiskIfLocal ? count(a.deliveriesAtRiskIfLocal, 'delivery', 'deliveries') : 'no delivery') + ' would be at risk.');
+  }
   $('windowtext').textContent = text;
-  $('windowfacts').textContent = facts;
-  $('windowtrucks').textContent = a.deliveriesDue ? count(a.deliveriesDue, 'supplier delivery is', 'supplier deliveries are') + ' due to arrive in these hours, ' +
-    (a.lateDeliveries || 'none') + ' of them later than promised.' : '';
+  $('windowfacts').textContent = facts.replace(/ %/g, '\u00a0%');
+  $('windowtrucks').textContent = trucks.join(' ');
   $('sourcenote').hidden = !o.note;
   $('sourcenote').textContent = o.note || '';
 }
@@ -204,7 +213,9 @@ function renderRisk(s) {
   if (lots.length) titles.push(count(lots.length, 'lot'));
   if (shipments) titles.push(count(shipments, 'delivery', 'deliveries'));
   $('risk').textContent = titles.join(' and ') || 'Nothing';
-  $('risk').className = 'big ' + (titles.length ? 'level-high' : 'level-normal');
+  $('risk').className = titles.length ? 'level-high' : 'level-normal';
+  $('stake').textContent = titles.length && a.atStake ? a.atStake.currency + '\u00a0' + money.format(a.atStake.value) + ' at cost' : '';
+  $('early').textContent = open.length ? (a.caveats || []).filter((c) => c.about === 'deliveries').map((c) => c.text).join(' ') : '';
 
   let html = '';
   const day = a.windowDate ? ' on ' + DAYS[new Date(a.windowDate + 'T00:00:00Z').getUTCDay()] : '';
@@ -248,7 +259,7 @@ function renderRisk(s) {
     if (!moved.length && !sent) why.push(a.window && a.window.start ? 'No lot or delivery meets air above its limit.' : 'No damp window ahead.');
   }
   if (titles.length) why.push('Storage zones, limits and indoor humidity are our own example data.');
-  $('riskwhy').textContent = why.join(' ');
+  $('riskwhy').textContent = why.join(' ').replace(/ %/g, '\u00a0%');
 }
 
 // ---- card 3: the decision ------------------------------------------------------------------------------
@@ -257,19 +268,16 @@ function optionsHtml(i) {
   const full = (i.note && i.note.analysis) || {};
   // the full texts of the options (SCO's scenario records keep them cut to their field lengths)
   const options = (full.options && full.options.length ? full.options : (i.latestAnalysis || {}).scenarios) || [];
-  const first = options.find((o) => o.zone), more = ((full.plan || {}).uncovered || []).length;
-  let html = '<div class="options">';
-  options.forEach((o) => {
-    const name = o.zone && o !== first ? 'The same in ' + zoneName(state, o.zone) : o.optionName;
-    html += '<div class="option' + (o.recommended ? ' recommended' : '') + '" title="' + esc(o.description) + '"><p><strong>' + esc(o.optionNumber) + '. ' + esc(name).replace(/ (\S+)$/, '&nbsp;$1') + '</strong>' +
-      (o.recommended ? ' <span class="chip chip-closed">recommended</span>' : '') +
-      (o.zone ? '<br><span class="muted small">Peaks at ' + esc(o.peak) + '&nbsp;%, ' + esc(o.places) + ' of ' + esc(o.free) + ' free places.' +
-        (o.optionNumber === 'A' && more ? ' ' + more + ' more do not fit.' : '') + (o.but ? ' <span class="note">' + esc(o.but) + '</span>' : '') + '</span>' : '') +
-      '</p><button type="button" class="decide" data-option="' + esc(o.optionNumber) + '">' + (o.recommended ? 'Shift lead: choose ' : 'Choose ') + esc(o.optionNumber) + '</button></div>';
-  });
-  // what the data says against moving all of it, wherever it goes; card 2 already marks the lots that cannot ship
-  const against = (full.caveats || []).filter((c) => c.about !== 'expiry').map((c) => esc(c.text)).join(' ');
-  return html + '</div>' + (against ? '<p class="note small">' + against + '</p>' : '');
+  // the sentences come from python/hguard_plan.py: the option in figures, why it is better, what speaks against it
+  const words = (text) => esc(text).replace(/ %/g, '&nbsp;%').replace(/^Better:/, '<b class="for">Better:</b>').replace(/^Against it:/, '<b class="note">Against&nbsp;it:</b>');
+  return '<div class="options">' + options.map((o) => {
+    const n = esc(o.optionNumber), said = [o.facts, o.why, o.but].filter(Boolean).map(words).join(' ');
+    const name = o.recommended ? o.optionName : o.optionName.replace(/^Move .* to /, 'Move them to ');
+    const button = '<button type="button" class="decide" data-option="' + n + '">' + (o.recommended ? 'Shift lead: choose ' : 'Choose ') + n + '</button>';
+    const text = '<p><strong>' + n + '. ' + esc(name).replace(/ (\S+)$/, '&nbsp;$1') + '</strong>' + (o.recommended ? ' <span class="chip chip-closed">recommended</span>' : '') +
+      (said ? '<br><span class="muted small">' + said + '</span>' : '') + '</p>';
+    return '<div class="option' + (o.recommended ? ' recommended' : '') + '" title="' + esc(o.description) + '">' + (o.recommended ? text + button : button + text) + '</div>';
+  }).join('') + '</div>';
 }
 
 function decisionHtml(s) {
@@ -310,7 +318,9 @@ function renderMoved(s) {
   const next = moved.filter((m) => m.again).sort((x, y) => (x.again.at < y.again.at ? -1 : 1))[0];
   put($('moved'), moved.length && !ahead
     ? '<p><strong>The air is dry again' + (next ? ', until ' + esc(dayTime(next.again.at)) : '') + '.</strong> ' +
-      (next ? 'Then ' + esc(next.from) + ' is modelled to pass the limit of ' + esc(next.again.limit) + '&nbsp;% once more (' + esc(next.again.peak) + '&nbsp;%). Move back only what is picked before that:' : 'These lots can go back:') +
+      (next ? 'Then ' + esc(next.from) + ' is modelled to pass the limit of ' + esc(next.again.limit) + '&nbsp;% once more (' + esc(next.again.peak) + '&nbsp;%). ' +
+        (next.again.dampHours < 6 ? 'SCO will open no issue for it: ' + (next.again.dampHours ? 'only ' + count(next.again.dampHours, 'damp hour') + ' in a row' : 'no damp hour outdoors') + ', and it takes 6. ' : '') +
+        'Move back only what is picked before that:' : 'These lots can go back:') +
       '</p><ul class="movedlist">' + moved.map((m) => '<li><span>' + esc(m.record).replace(/, lot (\w+)$/, ' <span class="muted">$1</span>') +
       (m.expiryStatus === 'TooSoonToShip' || m.expiryStatus === 'Expired' ? ' <span class="note">cannot ship</span>' : '') +
       '</span> <button type="button" class="moveback" data-uid="' + esc(m.uid) + '" data-zone="' + esc(m.from) + '">Move back to ' + esc(m.from) + '</button></li>').join('') + '</ul>'
@@ -383,8 +393,8 @@ function renderDeliveries(s) {
   const late = distinct(lines.filter((d) => d.hoursLate > 0).map((d) => d.shipmentUid)).length;
   const risky = lines.filter((d) => d.atRisk).length;
   $('deliveriesnote').textContent = a.window && a.window.start
-    ? count(shipments, 'SCO supply shipment') + ' due to arrive at the DC during the rest of the damp window (times from SCO, shown in EST), unloaded in goods-in zone ' +
-      (a.goodsInZone || '?') + '. ' + count(risky, 'line') + ' at risk; ' + count(late, 'delivery', 'deliveries') + ' later than promised (the committed date).'
+    ? count(shipments, 'SCO supply shipment') + ' due to arrive at the DC during the rest of the damp window, unloaded in goods-in zone ' + (a.goodsInZone || '?') +
+      '. The dataset gives every truck the same time, 09:00 without a time zone; SCO reads it as UTC, and this table shows it in EST. ' + count(risky, 'line') + ' at risk; ' + count(late, 'delivery', 'deliveries') + ' later than promised (the committed date).'
     : 'No damp window ahead.';
   const rows = lines.map((d) => '<tr' + (d.atRisk ? ' class="risk"' : '') + '><td>' + esc(shortTime(d.eta)) + '</td><td>' + esc(d.supplierName) + '</td><td>' +
     (d.hoursLate > 0 ? '<span class="chip chip-open">' + esc(lateText(d.hoursLate)) + '</span>' : 'on time') + '</td><td>' + esc(d.productName) + '</td><td class="num">' +
