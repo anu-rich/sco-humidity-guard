@@ -1,6 +1,7 @@
 name: live-check
 
-# Manual: start in live mode (real Open-Meteo and NWS forecasts) and show what the application got.
+# Manual: switch to live mode (real Open-Meteo and NWS forecasts) and show what the application got; then run
+# the start hook again without the weather mock and without HUMIDITY_MODE, as after an install with IPM alone.
 # Not part of CI on purpose: the weather services can be down, and the application then falls back to
 # the recorded forecast and says so.
 on:
@@ -16,10 +17,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install as the README says, in live mode
-        env:
-          HUMIDITY_MODE: live
+      - name: Install, exactly as the README says
         run: bash .github/scripts/readme-steps.sh install
+
+      - name: Switch to live weather, as the README says
+        run: |
+          cd "$(cat "$RUNNER_TEMP/readme-run/cwd")"
+          echo HUMIDITY_MODE=live > .env
+          docker compose up -d --wait
 
       - name: What the live poll got
         run: |
@@ -40,3 +45,15 @@ jobs:
           if not s['outlook']['note']:
               assert s['outlook']['endpoint'].startswith('https://api.open-meteo.com/v1/forecast?'), s['outlook']['endpoint']
           PY
+
+      - name: Without the weather mock and without HUMIDITY_MODE, the start hook takes live weather
+        run: |
+          cd "$(cat "$RUNNER_TEMP/readme-run/cwd")"
+          docker compose stop weather-mock
+          docker compose exec -T -e HUMIDITY_MODE= sco iris session IRIS -U SC <<'EOF' | tee "$RUNNER_TEMP/bare.log"
+          do ##class(HGuard.Humidity.Clock).SetMode("replay")
+          set sc = ##class(HGuard.Setup).AfterStart() write "RESULT ", $select(sc:"OK", 1:"FAILED"), !
+          halt
+          EOF
+          grep -q "live weather instead of the replayed night" "$RUNNER_TEMP/bare.log"
+          grep -q "RESULT OK" "$RUNNER_TEMP/bare.log"

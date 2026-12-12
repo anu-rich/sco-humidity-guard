@@ -43,6 +43,7 @@ Method TestWeatherComesFromOutsideIRIS()
 	do $$$AssertNotTrue(##class(%File).DirectoryExists(home_"data/weather"), "no data/weather folder in IRIS")
 	do $$$AssertNotTrue(##class(%File).DirectoryExists("/home/irisowner/app/docker/weather-mock"), "the weather recordings are not in the IRIS image")
 	do $$$AssertNotTrue(##class(%Dictionary.CompiledClass).%ExistsId("HGuard.Weather.Files"), "no class reads weather files")
+	do $$$AssertTrue(##class(HGuard.Setup).MockAnswers(), "the weather mock answers (else an install without HUMIDITY_MODE takes live weather)")
 	// the mock items of the production point at the weather-mock container, over HTTP
 	do ##class(Ens.Director).GetProductionStatus(.name, .state)
 	set production = ##class(Ens.Config.Production).%OpenId(name)

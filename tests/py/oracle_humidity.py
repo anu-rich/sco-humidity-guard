@@ -152,6 +152,27 @@ def lots_at_risk(as_of=AS_OF):
     return sorted(uid for uid, z in zones.items() if z and qty[uid] > 0 and peaks.get(z, 0) >= limits[parts[uid]])
 
 
+def lots_at_risk_figures(as_of=AS_OF):
+    """{lot uid: (units, zone, limit)} of the lots at risk, as the page shows them."""
+    limits = {p['productId']: float(p['criticalRelativeHumidity']) for p in _csv('data', 'own', 'product_humidity.csv')}
+    zones, inventory = lot_zones(as_of), {r['id']: r for r in _csv('contest', 'productInventory.csv')}
+    return {uid: (float(inventory[uid]['Quantity']), zones[uid], limits[inventory[uid]['ProductId']]) for uid in lots_at_risk(as_of)}
+
+
+def first_limit(as_of=AS_OF):
+    """The hour the first lot at risk meets air at its limit: the shift lead's time to act."""
+    hours = storm_hours(as_of)
+    window = damp_window(hours, replay_start(as_of))
+    return min(t for units, zone, limit in lots_at_risk_figures(as_of).values()
+               for t, rh in hours if window[0] <= t < window[1] and modelled_rh(zone, t, rh) >= limit)
+
+
+def climate_room_free(as_of=AS_OF):
+    """Free places of the climate room before anything moves: its capacity minus the lots stored there."""
+    room = next(z for z in _csv('data', 'own', 'zones.csv') if z['climateControlled'] == '1')
+    return int(room['capacityLots']) - sum(1 for zone in lot_zones(as_of).values() if zone == room['zoneId'])
+
+
 def utc_text(t):
     return t.strftime('%Y-%m-%dT%H:%M:%SZ')
 
@@ -196,7 +217,7 @@ def _utc(text):
 
 def deliveries_due(as_of=AS_OF, now=None):
     """Lines of the supply shipments not yet delivered to the DC whose ETA falls in the rest of the
-    damp window: [{shipment, line, supplier, product, quantity, eta, hoursLate}]."""
+    damp window: [{shipment, line, supplier, product, quantity, eta, committed, hoursLate}]."""
     hours = storm_hours(as_of)
     now = now or replay_start(as_of)
     window = damp_window(hours, now)
@@ -212,7 +233,7 @@ def deliveries_due(as_of=AS_OF, now=None):
         committed = s['CommittedDeliveryDate'] or s['RequestedDeliveryDate']
         late = max(0, int((_utc(s['ETA']) - _utc(committed)).total_seconds() // 3600)) if committed else 0
         out.append({'shipment': s['ID'], 'line': line['ID'], 'supplier': suppliers.get(s['SupplierId'], ''),
-                    'product': line['ProductId'], 'quantity': float(line['Quantity']), 'eta': _utc(s['ETA']), 'hoursLate': late})
+                    'product': line['ProductId'], 'quantity': float(line['Quantity']), 'eta': _utc(s['ETA']), 'committed': _utc(committed) if committed else None, 'hoursLate': late})
     return sorted(out, key=lambda x: (x['eta'], x['shipment'], x['line']))
 
 
@@ -224,6 +245,52 @@ def deliveries_at_risk(as_of=AS_OF, now=None):
     zone = goods_in_zone()
     return sorted(d['line'] for d in deliveries_due(as_of, now)
                   if modelled_rh(zone, d['eta'], rh_at[d['eta']]) >= limits[d['product']])
+
+
+def racks_instead(as_of=AS_OF):
+    """What speaks against the climate room: (zone, its modelled peak in the damp window, its free positions) of the
+    other zone that would do, where most lots of the products at risk stand. It must stay below the lowest of their
+    limits and have a position for each lot and each delivery line at risk."""
+    window = damp_window(storm_hours(as_of), replay_start(as_of))
+    peaks, zones = zone_peaks(storm_hours(as_of), window), lot_zones(as_of)
+    limits = {p['productId']: float(p['criticalRelativeHumidity']) for p in _csv('data', 'own', 'product_humidity.csv')}
+    part = {r['id']: r['ProductId'] for r in _csv('contest', 'productInventory.csv')}
+    part.update({d['line']: d['product'] for d in deliveries_due(as_of)})
+    wanted = protection_order(as_of)
+    parts = {part[uid] for uid in wanted}
+    best = None
+    for z in _csv('data', 'own', 'zones.csv'):
+        stored = [uid for uid, zone in zones.items() if zone == z['zoneId']]
+        free = int(z['capacityLots']) - len(stored)
+        if z['climateControlled'] == '1' or peaks[z['zoneId']] >= min(limits[p] for p in parts) or free < len(wanted):
+            continue
+        same = len([uid for uid in stored if part[uid] in parts])
+        if best is None or same > best[0]:
+            best = (same, z['zoneId'], peaks[z['zoneId']], free)
+    return best[1:]
+
+
+def also_for_the_climate_room(as_of=AS_OF):
+    """What speaks against filling the climate room: the delivery lines of the damp window that are not at risk but
+    whose product is kept there, by the rule of data/own (chocolate)."""
+    at_risk = set(deliveries_at_risk(as_of))
+    return sorted(d['line'] for d in deliveries_due(as_of) if d['line'] not in at_risk and d['product'] in ('PART002', 'PART007', 'PART008', 'PART015'))
+
+
+def early_promises(as_of=AS_OF):
+    """What speaks against finding the deliveries at risk a place: the dates, in order, for which those among them
+    are promised that could arrive after the damp window and still be on time."""
+    end = damp_window(storm_hours(as_of), replay_start(as_of))[1]
+    at_risk = set(deliveries_at_risk(as_of))
+    return sorted({d['committed'] for d in deliveries_due(as_of) if d['line'] in at_risk and d['committed'] and d['committed'] >= end})
+
+
+def limit_passed_again(uid, now, as_of=AS_OF):
+    """What speaks against taking a lot back to its old zone at a time: the next hour within 48 in which that zone
+    is modelled to reach the lot's limit (None when there is none), and the zone's peak in these 48 hours."""
+    units, zone, limit = lots_at_risk_figures(as_of)[uid]
+    ahead = [(t, modelled_rh(zone, t, rh)) for t, rh in storm_hours(as_of) if now <= t < now + dt.timedelta(hours=48)]
+    return next((t for t, value in ahead if value >= limit), None), max(value for t, value in ahead)
 
 
 def protection_order(as_of=AS_OF):

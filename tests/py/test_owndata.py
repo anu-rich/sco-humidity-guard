@@ -197,6 +197,38 @@ class PlanTest(unittest.TestCase):
         self.assertEqual((result['freeBefore'], result['freeAfter'], result['uncovered'], result['expired']), (6, 1, [], []))
         self.assertEqual(result['protect'][-1]['expiryStatus'], 'TooSoonToShip', 'the lot too close to expiry to ship comes last')
 
+    def test_what_speaks_against_the_climate_room_agrees_with_the_oracle(self):
+        _, readings, window = replay_night()
+        lots = lots_on(oracle.window_date())
+        risk = indoor.exposure(lots, owndata.products(), readings, window)
+        due = plan.inbound(delivery_lines(), owndata.products(), readings, 'D2', window, '2026-12-14T03:00:00Z')
+        chosen = plan.protection_plan(risk, [d for d in due if d['atRisk']], 6)
+        result = plan.places(chosen, due, lots, owndata.products(), owndata.zones(), indoor.zone_peaks(readings, window['start'], window['end']), 'C')
+        zone, peak, free = oracle.racks_instead()
+        self.assertEqual((result['other']['zoneId'], result['other']['free']), (zone, free))
+        self.assertEqual((zone, free), ('A', 20))
+        self.assertAlmostEqual(result['other']['peak'], peak, delta=2)
+        self.assertEqual(sorted(result['alsoKept']), oracle.also_for_the_climate_room())
+        self.assertEqual(len(result['alsoKept']), 2, 'two chocolate lines arrive in the same hours')
+
+    def test_another_place_must_be_dry_enough_and_have_room_for_everything(self):
+        zones = [{'zoneId': z, 'name': 'Zone ' + z, 'capacityLots': n} for z, n in (('A', 4), ('B', 9), ('C', 9), ('D', 9))]
+        products = {'COOKIE': {'criticalRelativeHumidity': 60}, 'NUT': {'criticalRelativeHumidity': 75}, 'CHOC': {'criticalRelativeHumidity': 70}}
+        lots = [{'productId': p, 'storageZone': z} for p, z in (('COOKIE', 'A'), ('COOKIE', 'A'), ('NUT', 'B'), ('CHOC', 'C'), ('CHOC', 'C'), ('CHOC', 'D'))]
+        dry = {'A': {'peak': 50}, 'B': {'peak': 45}, 'C': {'peak': 41}, 'D': {'peak': 66}}
+
+        def other(wanted, peaks=dry):
+            items = [{'productId': p} for p in wanted]
+            return (plan.places({'protect': items, 'uncovered': []}, [], lots, products, zones, peaks, 'C')['other'] or {}).get('zoneId')
+        self.assertEqual(other(['COOKIE', 'COOKIE']), 'A', 'where the lots of the same product stand, although B is drier')
+        self.assertEqual(other(['COOKIE'] * 3), 'B', 'A has two free positions only')
+        self.assertEqual(other(['COOKIE'] * 9), None, 'nowhere room for nine')
+        self.assertEqual(other(['COOKIE'], dict(dry, A={'peak': 60}, B={'peak': 61})), None, 'the limit counts as reached')
+        self.assertEqual(other(['NUT', 'COOKIE'], dict(dry, A={'peak': 62}, B={'peak': 59})), 'B', 'the lowest limit counts')
+        self.assertEqual(other([]), None, 'nothing to protect')
+        lines = [{'lineUid': p, 'productId': p, 'atRisk': risky} for p, risky in (('CHOC', False), ('COOKIE', True), ('NUT', False), ('NEW', False))]
+        self.assertEqual(plan.places({'protect': [], 'uncovered': []}, lines, lots, products, zones, dry, 'C')['alsoKept'], ['CHOC'])
+
     def test_plan_rules(self):
         def lot(uid, status, sensitivity='High', quantity=10, reaches='2026-12-14T09:00:00Z'):
             return {'uid': uid, 'productId': 'P', 'productName': uid, 'quantity': quantity, 'zoneId': 'D1', 'sensitivity': sensitivity,

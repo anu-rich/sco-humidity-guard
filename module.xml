@@ -3,8 +3,8 @@
   <Document name="sco-humidity-guard.ZPM">
     <Module>
       <Name>sco-humidity-guard</Name>
-      <Version>1.1.0</Version>
-      <Description>Humidity Guard: a complete reference application for damp-air response on InterSystems Supply Chain Orchestrator, built from reusable classes: weather business operations (Open-Meteo, US NWS), a damp-window issue KPI on a custom SCO object, a BPL issue analysis with an Interoperability Workflow step, and a field-level audit trail of the SCO data it changes. A damp-air forecast becomes an SCO issue per damp window, the analysis finds the lots and supplier deliveries at risk, the shift lead decides, the lots move to the climate room, and SCO closes the issue. The install step downloads the contest dataset (pinned commit, SHA-256 checked) and loads it, so it needs an empty SCO instance; the container start hook sets up the SCO data model extension, the production hosts, the KPIs and the dashboard.</Description>
+      <Version>1.2.0</Version>
+      <Description>Humidity Guard: damp air is on its way to the cookies. InterSystems Supply Chain Orchestrator (SCO) opens the issue, works out which lots are at risk, asks the shift lead, moves the lots and closes the issue. Made of reusable classes: weather business operations (Open-Meteo, US NWS), an issue KPI on a custom SCO object, a BPL issue analysis with an Interoperability Workflow step, and a field-level audit trail. Install it in namespace SC of an SCO instance without other data (the install step downloads the contest dataset and loads it), then run: do ##class(HGuard.Setup).AfterStart()</Description>
       <Keywords>supply chain orchestrator,sco,humidity,issue management,workflow,bpl,interoperability,audit trail,embedded python,iris bi,kpi</Keywords>
       <Author>
         <Notes>Written by AI coding agents (Claude, Anthropic) at the request of anu-rich</Notes>

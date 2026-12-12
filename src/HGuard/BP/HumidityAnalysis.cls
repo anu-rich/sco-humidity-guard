@@ -3,14 +3,14 @@
 /// <ol>
 /// <li>Works on the analysis record SCO created for this run (request.issueAnalysisId).</li>
 /// <li>Finds the lots at risk (weighed with their expiry), the supplier deliveries due in the damp
-/// window, the plan for the climate room, the severity, the urgency and the options
+/// window, the plan for the climate room, another zone that would do, the severity, the urgency and the options
 /// (<class>HGuard.Humidity.Analysis</class>) and writes them into SCO's analysis and scenarios.</li>
 /// <li>Nothing at risk: saves the analysis and ends.</li>
 /// <li>Lots or delivery lines at risk: hands the issue to the workflow (saveWorkflowAnalysisToIssue) and
 /// asks the shift lead through the Interoperability Workflow operation "HGuard Shift Lead". The answer
 /// comes from SCO's completeissueworkflow API (the Humidity Guard page calls it) or from the Workflow
 /// inbox.</li>
-/// <li>Carries out the decision (option A moves the lots to zone C and marks the delivery lines to be
+/// <li>Carries out the decision (options A and B move the lots to a safe zone and mark the delivery lines to be
 /// received there, through SCO's Data API, each change recorded in the field-level audit trail) and
 /// reports the result to SCO, which closes the issue.</li>
 /// </ol>

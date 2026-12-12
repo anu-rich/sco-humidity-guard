@@ -156,7 +156,7 @@ ClassMethod Snapshot() As %DynamicObject
 	set out.window = window
 	set out.assessment = ##class(HGuard.Humidity.Analysis).Assess(window)
 	set out.zones = ..Zones(site)
-	set out.movedForDamp = ##class(HGuard.Audit.Trail).MovedForDamp(site)
+	set out.movedForDamp = ##class(HGuard.Humidity.Analysis).MovedLots(site)
 	set out.issue = ..CurrentIssue()
 	set out.issues = ..RecentIssues(6)
 	set out.kpis = {"HGuardDampWindowAhead":(..KpiValue("HGuardDampWindowAhead")), "HGuardDampHoursAhead":(..KpiValue("HGuardDampHoursAhead"))}

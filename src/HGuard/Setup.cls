@@ -24,7 +24,7 @@ Class HGuard.Setup
 
 Parameter APPNAME = "sco-humidity-guard";
 
-Parameter VERSION = "1.1.0";
+Parameter VERSION = "1.2.0";
 
 /// The web application with the status page (/ui/) and the REST API (/api/v1/).
 Parameter WEBAPP = "/hguard";
@@ -284,7 +284,8 @@ ClassMethod CopyFiles(root As %String) As %Status
 }
 
 /// Apply the HUMIDITY_MODE setting (replay, fixture or live). The replay starts again only when the
-/// mode changes, so a container that is stopped and started keeps its replay position.
+/// mode changes, so a container that is stopped and started keeps its replay position. Without the
+/// setting, as after an install with IPM alone, live weather is used when no weather mock answers.
 ClassMethod ApplyMode() As %String
 {
 	set env = $zconvert($zstrip($system.Util.GetEnviron("HUMIDITY_MODE"), "<>W"), "L")
@@ -293,8 +294,22 @@ ClassMethod ApplyMode() As %String
 		set env = ""
 	}
 	if (env '= "") && (env '= $get(^HGuard.Config("humidity", "mode"))) do ##class(HGuard.Humidity.Clock).SetMode(env)
+	if (env = "") && (##class(HGuard.Humidity.Clock).Mode() '= "live") && '..MockAnswers() {
+		write "  No weather mock answers at ", ##class(HGuard.SCO.Production).MockHost(), ":", ##class(HGuard.SCO.Production).MockPort(), ": live weather instead of the replayed night", !
+		do ##class(HGuard.Humidity.Clock).SetMode("live")
+	}
 	if $get(^HGuard.Config("humidity", "cursor")) = "" do ##class(HGuard.Humidity.Clock).Reset()
 	quit ##class(HGuard.Humidity.Clock).Mode()_" (clock "_##class(HGuard.Humidity.Clock).Now()_")"
+}
+
+/// Whether the weather mock, which the replay and fixture modes get their weather from, answers.
+ClassMethod MockAnswers() As %Boolean
+{
+	set request = ##class(%Net.HttpRequest).%New(), request.Timeout = 5
+	set request.Server = ##class(HGuard.SCO.Production).MockHost(), request.Port = ##class(HGuard.SCO.Production).MockPort()
+	set sc = request.Get("/mock/health")
+	if $$$ISERR(sc) quit 0
+	quit request.HttpResponse.StatusCode = 200
 }
 
 /// Compile the classes that use SCO's custom objects (src-runtime: the DTL into HumidityReading and

@@ -3,7 +3,9 @@ Include %occInclude
 /// Keeps SCO's custom object HumidityWindow up to date: one record per damp window at a site.
 /// <ul>
 /// <li>Ahead: the window is under way or starts within the lead time (3 hours). The issue KPI
-/// HGuardDampWindowAhead matches exactly these records, so SCO opens one issue per window.</li>
+/// HGuardDampWindowAhead matches exactly these records, so SCO opens one issue per window. A window that
+/// was Ahead stays so when a newer forecast moves its start later again: SCO raises an issue only once
+/// per record, so an issue that closed for an hour would never come back.</li>
 /// <li>Watch: forecast further ahead.</li>
 /// <li>Passed: the clock is past its end. Dropped: the forecast no longer shows it. Reset: the replay
 /// was started again. In all three the KPI no longer matches and SCO closes the issue by itself
@@ -41,6 +43,7 @@ ClassMethod Update(site As %String, now As %String, outlook As %DynamicObject, s
 		}
 		if matched '= "" {
 			set w = $classmethod(..#CLASS, "%OpenId", $list(open(matched), 1))
+			if w.status = "Ahead" set status = "Ahead"
 		} else {
 			set w = $classmethod(..#CLASS, "%New")
 			set w.uid = "HW-"_site_"-"_$translate($extract(current.start, 1, 13), "-:", "")_"-"_$increment(^HGuard.State("window"))

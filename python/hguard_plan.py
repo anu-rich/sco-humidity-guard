@@ -15,6 +15,10 @@ Two links from the humidity problem to the other two of Sam's problems, both com
 The order of the plan: goods that can still ship first; then the earliest risk (the hour a lot's zone
 reaches the limit, or the hour a delivery is due); then the more sensitive product; then more units.
 
+The climate room is not the only answer, so places() looks for what speaks against it in the same data: another
+zone in which the goods stay below their limits and which has a position for each of them, and lots that arrive
+in the same hours and are kept in the climate room anyway.
+
 Times are UTC text 'YYYY-MM-DDTHH:00:00Z'. Standard library only, no IRIS import (IRIS calls it
 through Embedded Python, HGuard.Humidity.Py; the offline tests import it directly).
 """
@@ -102,3 +106,39 @@ def protection_plan(lots, lines, free_positions):
     free = max(0, int(free_positions))
     return {'protect': items[:free], 'uncovered': items[free:], 'expired': expired,
             'freeBefore': free, 'freeAfter': free - min(free, len(items))}
+
+
+def places(plan, lines, lots, products, zones, peaks, safe_zone):
+    """What speaks against the climate room for the goods of a plan.
+
+    plan:     protection_plan() output
+    lines:    every delivery line due in the window (inbound() output)
+    lots:     every lot of the site in stock [{productId, storageZone}]
+    products: {productId: {criticalRelativeHumidity}}
+    zones:    the site's zones [{zoneId, name, capacityLots}]
+    peaks:    modelled peak per zone in the window {zoneId: {peak}} (hguard_indoor.zone_peaks())
+    Returns {other, alsoKept}. other is a zone that would do instead, {zoneId, name, peak, free}, or None: its
+    modelled peak stays below the limit of everything in the plan, and it has a free position for each item. Of
+    several, the one where most lots of the same products stand, then the drier one. alsoKept lists the uids of the
+    lines that are not at risk but whose product is kept in the climate room (more than half of its lots stand
+    there): they will ask for a position there too.
+    """
+    items = plan['protect'] + plan['uncovered']
+    wanted = {i['productId'] for i in items}
+    limit = min((float(products[p]['criticalRelativeHumidity']) for p in wanted), default=0)
+    candidates = []
+    for zone in zones:
+        uid = zone['zoneId']
+        stored = [lot for lot in lots if lot.get('storageZone') == uid]
+        free = int(zone['capacityLots']) - len(stored)
+        if uid == safe_zone or uid not in peaks or peaks[uid]['peak'] >= limit or free < len(items):
+            continue
+        same = sum(1 for lot in stored if lot['productId'] in wanted)
+        candidates.append((-same, peaks[uid]['peak'], uid, {'zoneId': uid, 'name': zone['name'], 'peak': peaks[uid]['peak'], 'free': free}))
+
+    def kept(product):
+        own = [lot.get('storageZone') for lot in lots if lot['productId'] == product]
+        return own.count(safe_zone) * 2 > len(own)
+
+    return {'other': min(candidates)[3] if items and candidates else None,
+            'alsoKept': [line['lineUid'] for line in lines if not line['atRisk'] and kept(line['productId'])]}

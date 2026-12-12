@@ -119,6 +119,17 @@ ClassMethod Plan(lots As %String, lines As %String, free As %Integer) As %String
     return json.dumps(hguard_plan.protection_plan(json.loads(lots), [l for l in json.loads(lines) if l.get('atRisk')], int(free)))
 }
 
+/// What speaks against the climate room: another zone that would do, and lines that are kept there anyway
+/// (python/hguard_plan.py). Arguments are JSON except the zone id.
+ClassMethod Places(plan As %String, lines As %String, lots As %String, products As %String, zones As %String, peaks As %String, safeZone As %String) As %String [ Language = python ]
+{
+    import json
+    import iris
+    iris.cls('HGuard.Humidity.Py').Path()
+    import hguard_plan
+    return json.dumps(hguard_plan.places(json.loads(plan), json.loads(lines), json.loads(lots), json.loads(products), json.loads(zones), json.loads(peaks), safeZone))
+}
+
 /// The local (US Eastern Standard Time) date of a UTC time: "2026-12-14".
 ClassMethod LocalDate(time As %String) As %String [ Language = python ]
 {

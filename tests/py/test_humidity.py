@@ -6,13 +6,15 @@
    from the weather mock over HTTP.
 2. SCO's per-minute task opens one issue for it; SCO's issue analysis runs the BPL, which finds the
    lots at risk (with their expiry on the day of the window), the supplier deliveries due in the
-   window, the plan for the climate room, and creates the shift lead's workflow task.
+   window, the plan for the climate room, the racks as the other place, what speaks against the
+   advice, and creates the shift lead's workflow task.
 3. The shift lead answers A through SCO's completeissueworkflow API (via this application); the lots
    move to zone C, the delivery lines at risk are marked to be received there, every change is in the
    field-level audit trail with who and why, and SCO closes the issue.
 4. Monday 11:00: the damp air has passed; the lots go back to D1 from the page, with a reason.
 5. A change made outside Humidity Guard (straight through SCO's Data API) is noticed by the audit scan.
-6. The replay starts again, nobody answers, the damp air passes: SCO closes the issue by itself
+6. The replay starts again and the shift lead answers B: the same goods go to the racks.
+7. The replay starts again, nobody answers, the damp air passes: SCO closes the issue by itself
    (noLongerValid).
 Expected numbers come from tests/py/oracle_humidity.py, computed from the raw files.
 """
@@ -86,12 +88,42 @@ class HumidityLifecycleTest(unittest.TestCase):
         a = s['assessment']
         self.assertEqual(a['windowDate'], oracle.window_date().isoformat())
         self.assertEqual({l['uid']: (l['daysLeft'], l['expiryStatus']) for l in a['lots']}, oracle.lots_at_risk_expiry())
+        self.assertEqual({l['uid']: (l['quantity'], l['zoneId'], l['criticalRh']) for l in a['lots']}, oracle.lots_at_risk_figures())
+        peaks = oracle.zone_peaks(oracle.storm_hours(), window)
+        for zone, peak in a['zonePeaks'].items():
+            # the application adds a variation to the door share (at most 0.05) and to the result (at most 0.8 points)
+            self.assertAlmostEqual(peak['peak'], peaks[zone], delta=3, msg='modelled peak of zone ' + zone)
+        self.assertEqual(a['limitReachedAt'], oracle.utc_text(oracle.first_limit()))
         due = oracle.deliveries_due()
         self.assertEqual([d['lineUid'] for d in a['deliveries']], [d['line'] for d in due])
         self.assertEqual([d['hoursLate'] for d in a['deliveries']], [d['hoursLate'] for d in due])
+        self.assertEqual([(d['supplierName'], d['productId'], d['quantity'], d['eta']) for d in a['deliveries']],
+                         [(d['supplier'], d['product'], d['quantity'], oracle.utc_text(d['eta'])) for d in due])
         self.assertEqual(sorted(d['lineUid'] for d in a['deliveries'] if d['atRisk']), oracle.deliveries_at_risk())
         self.assertEqual(a['goodsInZone'], oracle.goods_in_zone())
         self.assertEqual([i['uid'] for i in a['plan']['protect']], oracle.protection_order())
+        self.assertEqual(a['plan']['freeBefore'], oracle.climate_room_free())
+        # the places offered: the climate room, and the racks, which stay below the limit and have room for everything too
+        needed = len(oracle.protection_order())
+        racks, racks_peak, racks_free = oracle.racks_instead()
+        self.assertEqual([(o['optionNumber'], o['action'], o.get('zone'), o.get('places'), o.get('free'), o['recommended']) for o in a['options']],
+                         [('A', 'move', 'C', needed, oracle.climate_room_free(), 1), ('B', 'move', racks, needed, racks_free, 0),
+                          ('C', 'cover', None, None, None, 0)])
+        self.assertAlmostEqual(a['options'][0]['peak'], peaks['C'], delta=3)
+        self.assertAlmostEqual(a['options'][1]['peak'], racks_peak, delta=3)
+        self.assertLess(a['options'][1]['peak'], min(limit for units, zone, limit in oracle.lots_at_risk_figures().values()))
+        # what the data says against option A: two more lots arrive that are kept in the climate room, and it leaves one place
+        more, left = len(oracle.also_for_the_climate_room()), oracle.climate_room_free() - needed
+        self.assertEqual((more, left), (2, 1))
+        self.assertEqual(a['options'][0]['but'], '2 more lots arriving then are kept there too: only 1 place is left.')
+        # and against moving all of it: both deliveries at risk are early, and one lot can no longer ship
+        promised = oracle.early_promises()
+        self.assertEqual(len(promised), len({d['shipment'] for d in due if d['line'] in oracle.deliveries_at_risk()}))
+        against = [c['text'] for c in a['caveats']]
+        self.assertEqual(against[0], 'Both deliveries are early (promised for %s and %s): after the damp air they need no place.' %
+                         (promised[0].strftime('%d'), promised[1].strftime('%d %b')))
+        cannot = [l for l in a['lots'] if oracle.lots_at_risk_expiry()[l['uid']][1] == 'TooSoonToShip']
+        self.assertEqual(against[1:], ['%d %s can no longer ship.' % (l['quantity'], l['productName']) for l in cannot])
         self.assertEqual(a['deliveriesDue'], len({d['shipment'] for d in due}))
         self.assertEqual(a['lateDeliveries'], len({d['shipment'] for d in due if d['hoursLate'] > 0}))
         # SCO's Data API gives the dataset's times in UTC, which is how the application reads them
@@ -113,12 +145,26 @@ class HumidityLifecycleTest(unittest.TestCase):
         self.assertEqual(analysis['urgency'], 2)
         self.assertEqual([o['optionNumber'] for o in analysis['scenarios']], ['A', 'B', 'C'])
         self.assertEqual(analysis['scenarios'][0]['recommended'], 1)
+        what = 'Move %d lots, receive %d deliveries in ' % (
+            len(oracle.lots_at_risk()), len({d['shipment'] for d in due if d['line'] in oracle.deliveries_at_risk()}))
+        self.assertEqual([o['optionName'] for o in analysis['scenarios']],
+                         [what + 'climate room C', what + 'ambient racks ' + racks, 'Cover the pallets in place'])
+        for sentence in against + [a['options'][0]['but']]:
+            self.assertIn(sentence, analysis['scenarios'][0]['description'], "SCO's scenario and the workflow task say so too")
         self.assertTrue(analysis.get('workflowId'))
         s = state()
         self.assertEqual(s['issue']['uid'], uid)
         self.assertEqual(sorted(l['uid'] for l in s['issue']['note']['analysis']['lots']), oracle.lots_at_risk())
         self.assertEqual(s['issue']['task']['role'], 'HGuard Shift Lead')
         self.assertFalse(s['issue']['task']['complete'])
+
+        # an hour back the damp air is more than 3 hours away, but its record stays Ahead: SCO raises an issue only
+        # once per record, so an issue that closed here would not come back an hour later
+        s = replay({'hours': -1})
+        self.assertEqual(s['outlook']['level'], 'Watch')
+        self.assertEqual((s['window']['uid'], s['window']['status']), (window_uid, 'Ahead'))
+        s = replay({'hours': 1})
+        self.assertEqual((s['outlook']['level'], s['window']['uid'], s['window']['status']), ('High', window_uid, 'Ahead'))
 
         # 3. the shift lead answers A through SCO's workflow API; the lots move; SCO closes the issue
         status, _, body = call('POST', f'{H}/issues/{uid}/decision', {'option': 'A', 'comment': 'Moved to zone C by the CI shift lead'})
@@ -155,8 +201,17 @@ class HumidityLifecycleTest(unittest.TestCase):
         self.assertEqual((status, record.get('status')), (200, 'Passed'))
         self.assertEqual(len(issues_for(window_uid)), 1, 'one issue per damp window')
 
-        # 4. the lots go back to the dock from the page, with a reason
+        # 4. the lots can go back to the dock, but D1 is modelled to pass their limit again on Tuesday morning
         self.assertEqual(sorted(m['uid'] for m in s['movedForDamp']), oracle.lots_at_risk())
+        now = oracle.damp_window(oracle.storm_hours(), start)[1]
+        self.assertEqual(oracle.utc_text(now), MONDAY_11)
+        for m in s['movedForDamp']:
+            at, peak = oracle.limit_passed_again(m['uid'], now)
+            self.assertEqual(m['again']['at'], oracle.utc_text(at), m)
+            self.assertAlmostEqual(m['again']['peak'], peak, delta=3, msg=m)
+            self.assertEqual(m['again']['limit'], oracle.lots_at_risk_figures()[m['uid']][2], m)
+            self.assertEqual(m['expiryStatus'], oracle.lots_at_risk_expiry()[m['uid']][1], m)
+        # they go back from the page, with a reason
         back = oracle.lots_at_risk()[0]
         status, _, body = call('POST', f'{H}/lots/{back}/zone', {'zone': 'D1', 'reason': 'Damp air has passed: back to D1 for picking.'})
         self.assertEqual(status, 200, body)
@@ -182,7 +237,7 @@ class HumidityLifecycleTest(unittest.TestCase):
             call('PATCH', f'{SCO}/scdata/v1/productinventories/{back}', {'quantity': quantity})
             call('POST', f'{API}/audit/scan', {})
 
-        # 6. start again; nobody answers; SCO closes the new issue by itself when the damp air passes
+        # 6. start again; the shift lead chooses B: the goods go to the racks, and the climate room keeps its free places
         s = replay({'reset': True})
         self.assertEqual(s['outlook']['level'], 'High')
         second_uid = s['window']['uid']
@@ -194,8 +249,23 @@ class HumidityLifecycleTest(unittest.TestCase):
         reset = history(object='ProductInventory', field='storageZone', limit=10)
         self.assertTrue(any(c['channel'] == 'Replay reset' for c in reset), reset)
         second = wait_for(lambda: issues_for(second_uid), 180, 'SCO opens an issue for the new window')[0]['uid']
+        # SCO answers 409 until it has registered the workflow task
+        wait_for(lambda: call('POST', f'{H}/issues/{second}/decision', {'option': 'B'})[0] == 200, 240, 'SCO accepts the answer B')
+        closed = wait_for(lambda: (lambda i: i if i.get('status') == 'closed' else None)(issue(second)), 120, 'SCO closes the issue after option B')
+        self.assertEqual((closed['resolutionType'], closed['latestAnalysis']['actionTaken']), ('bpl', 'B'))
+        changes = history(issue=second)
+        self.assertEqual(sorted(c['uid'] for c in changes), sorted(oracle.lots_at_risk() + oracle.deliveries_at_risk()))
+        self.assertEqual({(c['decision'], c['to']) for c in changes}, {('B', racks)}, changes)
+        s = state()
+        self.assertEqual(s['assessment']['lots'], [], 'no lot at risk in the racks')
+        self.assertEqual({z['zoneId']: z['free'] for z in s['zones'] if z['zoneId'] in ('C', racks)},
+                         {'C': oracle.climate_room_free(), racks: racks_free - len(oracle.lots_at_risk())})
+
+        # 7. start again; nobody answers; SCO closes the new issue by itself when the damp air passes
+        third_uid = replay({'reset': True})['window']['uid']
+        third = wait_for(lambda: issues_for(third_uid), 180, 'SCO opens an issue for the new window')[0]['uid']
         replay({'to': MONDAY_11})
-        closed = wait_for(lambda: (lambda i: i if i.get('status') == 'closed' else None)(issue(second)), 180, 'SCO closes the unanswered issue')
+        closed = wait_for(lambda: (lambda i: i if i.get('status') == 'closed' else None)(issue(third)), 180, 'SCO closes the unanswered issue')
         self.assertEqual(closed['resolutionType'], 'noLongerValid')
 
 
