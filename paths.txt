@@ -1,0 +1,8 @@
+/hguard/api/v1/{humidity,humidity/series,audit/changes,audit/fields,feed,health,as-of,inventory/expiry}
+/hguard/api/v1/audit/changes?limit=500
+/api/SC/scdata/v1/{issues,humiditywindows,humidityreadings}
+/api/SC/scdata/v1/issues?pageSize=1000&pageIndex={0,1}
+/api/SC/scdata/v1/humiditywindows?pageSize=1000&pageIndex={0,1}
+/api/SC/scdata/v1/humidityreadings?pageSize=1000&pageIndex={0,1,2}
+/api/SC/scbi/v1/kpi/definitions
+/api/SC/scbi/v1/kpi/values/{HGuardDampHoursAhead,HGuardDampWindowAhead}

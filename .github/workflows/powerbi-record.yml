@@ -1,0 +1,28 @@
+name: powerbi-record
+# Temporary: installs the version of the branch "next" as its README says and saves the answers of its REST API,
+# for building the Power BI report. The branch powerbi-record is deleted when the report is done.
+on:
+  push:
+    branches: [powerbi-record]
+permissions:
+  contents: read
+jobs:
+  record:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: lab
+      - uses: actions/checkout@v4
+        with:
+          ref: next
+          path: app
+      - name: Install
+        run: cd app && git log --oneline -1 && docker compose up -d --build --wait
+      - name: Record
+        run: python3 -u lab/story.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: answers
+          path: answers-*.json
