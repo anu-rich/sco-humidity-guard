@@ -29,6 +29,10 @@ jobs:
       - name: The story in the browser, and the pictures
         run: '"$RUNNER_TEMP/venv/bin/python" .github/scripts/screenshots.py "$RUNNER_TEMP/shots"'
 
+      - name: Collect container logs
+        if: failure()
+        run: bash .github/scripts/collect-logs.sh "$RUNNER_TEMP/shots/logs"
+
       - name: Upload the pictures
         if: always()
         uses: actions/upload-artifact@v4

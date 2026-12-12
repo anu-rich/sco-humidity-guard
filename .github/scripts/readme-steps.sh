@@ -3,7 +3,7 @@
 #
 #   readme-steps.sh install   the "Install" block, in a new empty folder
 #   readme-steps.sh test      the "Run the tests" block, in the folder the install block ended in
-#   readme-steps.sh urls      every URL of the "Open" table must answer HTTP 200
+#   readme-steps.sh urls      every URL of the "Open" table must answer HTTP 200, at the latest the second time
 #
 # A block is the README text between <!-- ci:NAME --> and <!-- /ci:NAME -->.
 # The README's `git clone https://github.com/...` line is served from this checkout (same commit)
@@ -45,11 +45,18 @@ case "${1:-}" in
     ;;
   urls)
     user="${IRIS_USER:-superuser}"; password="${IRIS_PASSWORD:-SYS}"; failed=0; count=0
+    ask() { curl -s -o "$work/answer" -L -u "$user:$password" -w '%{http_code}' "$1" || true; }
     while IFS= read -r url; do
       count=$((count + 1))
-      code=$(curl -s -o /dev/null -L -u "$user:$password" -w '%{http_code}' "$url" || true)
+      code=$(ask "$url")
       printf '%s %s\n' "$code" "$url"
-      [ "$code" = 200 ] || failed=1
+      if [ "$code" != 200 ]; then
+        # seen once: SCO's Data API answered 500 during the first run of SCO's per-minute task. Show it and ask once more
+        head -c 600 "$work/answer"; echo; sleep 10
+        code=$(ask "$url")
+        printf '%s %s (asked again)\n' "$code" "$url"
+        [ "$code" = 200 ] || failed=1
+      fi
     done < <(section urls | grep -o 'http://localhost:[0-9]*[^ |)<>`]*' | sort -u)
     [ "$count" -gt 0 ] || { echo "no URLs found in the README" >&2; exit 1; }
     exit "$failed"

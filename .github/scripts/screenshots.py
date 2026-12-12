@@ -7,8 +7,10 @@ The steps are those of "For judges: three minutes" and "Sam's Monday in 5 minute
 risk, option A and SCO closing the issue, Monday 06:00, the field history of a lot, Monday 11:00 and a lot
 moving back, Start again, the issue that nobody answers, option B, and the fault drill; and, while two pictures
 of the Management Portal are taken, the replay clock an hour back and forward again. How long SCO takes is printed.
+The IRIS BI dashboard is read before the decision, after it, and after the clock has moved: it must follow at once.
+In each state the page is also opened 390 pixels wide, like a phone, with every section open: nothing may stick out.
 The expected figures are the README's; the tests in tests/py recompute them from the raw files. Pictures of
-the page show its first screen only (1280 x 800). Needs the Python package playwright with its Chromium
+the page show its first screen only (1280 x 866). Needs the Python package playwright with its Chromium
 browser, and the Inter typeface for the same look on every runner.
 """
 import base64
@@ -54,12 +56,14 @@ def portal_login_if_asked(page):
 
 
 def portal_picture(page, path, name, wait_ms):
+    """Open a page of the Management Portal and, with a name, take its picture."""
     page.goto(BASE + path, wait_until='networkidle')
     if portal_login_if_asked(page):
         page.goto(BASE + path, wait_until='networkidle')
     page.wait_for_timeout(wait_ms)
-    page.screenshot(path=path_of(name), full_page=True)
-    print('saved', name, flush=True)
+    if name:
+        page.screenshot(path=path_of(name), full_page=True)
+        print('saved', name, flush=True)
 
 
 def picture(page, name):
@@ -98,6 +102,7 @@ def story(page):
     check('the damp hours', page.inner_text('#windowtext'), 'Damp air from Monday 01:00 to 11:00.')
     check('the peak', page.inner_text('#windowfacts'), 'peaks at 100 %: 10 hours at or above 85 %')
     check('what is at risk', page.inner_text('#risk'), '3 lots and 2 deliveries')
+    check('what it cost', page.inner_text('#stake'), 'USD 19,751.50 at cost')
     rows = [' '.join(r.inner_text().split()) for r in page.locator('#risks tr').all()]
     check('the list, one line each', rows, [
         'Lots in dock staging D1 Units Shelf life on Monday', 'Butter Sugar Cookies (12 ct) 2,960 28 days',
@@ -105,19 +110,48 @@ def story(page):
         'Arriving Monday 04:00 Units Supplier', 'Gingerbread House Kit 304 Harvest Hollow Nut Co.',
         'Gingerbread Cookies (10 ct) 130 Golden Oven Bakery'])
     check('why', page.inner_text('#riskwhy'), 'From Monday 04:00, with the dock doors open, D1 is modelled to pass their limit of 60 % and reach 66.3 %.')
-    check('the trucks', page.inner_text('#windowtrucks'), '7 supplier deliveries are due to arrive in these hours, 3 of them later than promised.')
+    check('the trucks', page.inner_text('#windowtrucks'), '7 supplier deliveries are due to arrive on Monday at 04:00, 3 of them later than promised. '
+          'The dataset says 09:00 without a time zone, and SCO reads it as UTC. Read as local time, no delivery would be at risk.')
     check('what is example data', page.inner_text('#riskwhy'), 'Storage zones, limits and indoor humidity are our own example data.')
-    check('the options', [' '.join(o.inner_text().split()) for o in page.locator('.option').all()], [
-        'A. Move 3 lots, receive 2 deliveries in climate room C recommended Peaks at 41.2 %, 5 of 6 free places. '
-        '2 more lots arriving then are kept there too: only 1 place is left. Shift lead: choose A',
-        'B. The same in ambient racks A Peaks at 50.3 %, 5 of 20 free places. Choose B',
-        'C. Cover the pallets in place Choose C'])
-    check('what speaks against moving all of it', page.inner_text('#issue'), 'Both deliveries are early (promised for 17 and 18 Dec): after the damp air they need no place.')
+    check('the options', [' '.join(o.inner_text().split()) for o in page.locator('.option p').all()], [
+        'A. Move 3 lots and 2 deliveries to racks A recommended Peaks at 50.3 %, takes 5 of 20 free places. Better: 9.7 points below the limit, '
+        'and the climate room keeps its 6 free places for 2 more lots arriving then. Against it: 9.1 points damper than the climate room.',
+        'B. Move them to climate room C Peaks at 41.2 %, takes 5 of 6 free places. Against it: only 1 place is left for 2 more lots '
+        'that arrive then and are kept there. 3 expired lots block places there.',
+        'C. Cover them in place, open the doors less With the dock doors open at most 26 instead of 39 minutes an hour from 04:00 to 09:00, nothing has '
+        'to move: by our example model, D1 then peaks at 59.3 %. Against it: 7 trucks want the doors then.'])
+    check('their buttons', [b.inner_text() for b in page.locator('button.decide').all()], ['Shift lead: choose A', 'Choose B', 'Choose C'])
+    check('what speaks against moving all of it', page.inner_text('#early'), 'Both deliveries are early (promised for 17 and 18 Dec): after the damp air they need no place.')
     check('the strip: SCO asks', steps(page), ['done', 'done', 'now', '', ''])
     chart = page.locator('#chart').bounding_box()
     page.mouse.move(chart['x'] + chart['width'] * 0.6, chart['y'] + 60)
     check('the chart answers the pointer', page.inner_text('#chart .tip'), 'dock staging D1')
     picture(page, 'page-issue-open.png')
+
+
+def phone(page, when):
+    """The page 390 pixels wide, like a phone, once as it opens and once with every section open."""
+    small = page.context.new_page()
+    small.set_viewport_size({'width': 390, 'height': 844})
+    small.goto(BASE + '/hguard/', wait_until='networkidle')
+    small.wait_for_timeout(700)
+    os.makedirs(path_of('phone'), exist_ok=True)
+    small.screenshot(path=path_of(os.path.join('phone', when.replace(' ', '-').replace(':', '') + '.png')), full_page=True)
+    small.evaluate("document.querySelectorAll('details').forEach((d) => { d.open = true; })")
+    small.wait_for_timeout(300)
+    check('390 px wide, ' + when + ': nothing sticks out', small.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth'), True)
+    small.screenshot(path=path_of(os.path.join('phone', when.replace(' ', '-').replace(':', '') + '-all-open.png')), full_page=True)
+    small.close()
+
+
+def dashboard(page, when, wanted, name=None):
+    """The table Damp windows of the IRIS BI dashboard, as the portal shows it now."""
+    portal = page.context.new_page()
+    portal.set_viewport_size({'width': 1360, 'height': 900})
+    portal_picture(portal, '/csp/sc/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=Humidity%20Guard/Humidity.dashboard', name, 12000)
+    text = ' '.join(portal.inner_text('body').split())
+    check('the dashboard, ' + when, text[text.find('Damp windows ('):][:160], wanted)
+    portal.close()
 
 
 def hour_back(page, seconds):
@@ -146,10 +180,12 @@ def decision(page):
     page.click('button.decide[data-option="A"]')
     took = timed(page, 'from the click to the closed issue', '#issue', 'closed by SCO', 60)
     check('in about ten seconds', took < 15, True)
-    check('the outcome', page.inner_text('#issue'), 'Moved 3 of 3 lots to zone C; 2 of 2 delivery lines to be received in zone C.')
+    check('the outcome', page.inner_text('#issue'), 'Moved 3 of 3 lots to zone A; 2 of 2 delivery lines to be received in zone A.')
     check('nothing at risk', page.inner_text('#risk'), 'Nothing')
     check('the strip: all done', steps(page), ['done'] * 5)
     picture(page, 'page-after-decision.png')
+    phone(page, 'after the decision')
+    dashboard(page, 'after the decision, the damp air still ahead', 'Ahead 1 10.00 100.0')
 
     print('-- Monday 06:00, the field history', flush=True)
     clock_button(page, '[data-local="30"]')
@@ -162,19 +198,22 @@ def decision(page):
     page.locator('#auditfilter', has_text='Showing').wait_for()
     page.wait_for_timeout(700)
     first = ' '.join(page.locator('#audit tr').first.inner_text().split())
-    check('from where, to where', first, 'D1 C')
+    check('from where, to where', first, 'D1 A')
     check('why', first, 'zone D1 modelled to reach 66.3 %, Butter Sugar Cookies (12 ct) limit 60 %')
 
     print('-- Monday 11:00, a lot moves back', flush=True)
     clock_button(page, '[data-local="35"]')
     check('the damp air has passed', page.inner_text('#windowtext'), 'No damp window ahead.')
     check('three lots can go back', page.locator('#moved button.moveback').count(), 3)
-    check('what speaks against it', page.inner_text('#moved'), 'The air is dry again, until Tuesday 04:00. Then D1 is modelled to pass the limit of 60 % once more (62.2 %). Move back only what is picked before that:')
+    check('what speaks against it', page.inner_text('#moved'), 'The air is dry again, until Tuesday 04:00. Then D1 is modelled to pass the limit of 60 % once more (62.2 %). '
+          'SCO will open no issue for it: only 4 damp hours in a row, and it takes 6. Move back only what is picked before that:')
     check('one of them cannot ship', page.locator('#moved li', has_text='cannot ship').inner_text(), 'Gingerbread Cookies (10 ct)')
+    phone(page, 'Monday 11:00')
+    dashboard(page, 'Monday 11:00', 'Passed 1 10.00 100.0')
     page.click('#moved li:has-text("Butter Sugar Cookies") button')
     page.wait_for_function("document.querySelectorAll('#moved button.moveback').length === 2")
     page.wait_for_function("document.querySelectorAll('#audit tr').length === 3")
-    check('the history has the way back', ' '.join(page.locator('#audit tr').first.inner_text().split()), 'C D1')
+    check('the history has the way back', ' '.join(page.locator('#audit tr').first.inner_text().split()), 'A D1')
 
 
 def nobody_answers(page):
@@ -189,18 +228,19 @@ def nobody_answers(page):
     clock_button(page, '[data-local="35"]')
     took = timed(page, 'from Monday 11:00 to the issue closed by itself', '#issue', 'Closed by itself.', 180)
     check('within two minutes', took < 120, True)
+    phone(page, 'nobody answered')
     check('the strip: no lot moved', steps(page), ['done', 'done', 'done', 'skip', 'done'])
 
 
-def the_racks(page):
+def the_climate_room(page):
     print('-- Start again, the shift lead chooses B', flush=True)
     clock_button(page, '[data-reset="1"]')
     timed(page, 'from Start again to the next question', '#issue button', 'choose A', 180)
     page.click('button.decide[data-option="B"]')
     timed(page, 'from the click on B to the closed issue', '#issue', 'closed by SCO', 60)
-    check('the outcome', page.inner_text('#issue'), 'Moved 3 of 3 lots to zone A; 2 of 2 delivery lines to be received in zone A.')
+    check('the outcome', page.inner_text('#issue'), 'Moved 3 of 3 lots to zone C; 2 of 2 delivery lines to be received in zone C.')
     check('nothing at risk', page.inner_text('#risk'), 'Nothing')
-    check('where the lots are', ' '.join(page.locator('#risks tr').first.inner_text().split()), 'Now in ambient racks A')
+    check('where the lots are', ' '.join(page.locator('#risks tr').first.inner_text().split()), 'Now in climate room C')
     check('the strip: all done', steps(page), ['done'] * 5)
 
 
@@ -211,6 +251,7 @@ def fault_drill(page):
     took = timed(page, 'the fault drill', '#feedstatus', 'is open', 120)
     check('about half a minute', took < 60, True)
     check('the errors are summed up by pattern', page.inner_text('#feederrors'), 'HTTP 503')
+    phone(page, 'the fault drill')
     page.click('#enddrill')
     timed(page, 'the end of the drill', '#feedstatus', 'feed OK', 60)
 
@@ -245,13 +286,14 @@ def main():
     problems = []
     with sync_playwright() as p:
         browser = p.chromium.launch()
-        context = browser.new_context(viewport={'width': 1280, 'height': 800}, http_credentials={'username': USER, 'password': PASSWORD})
+        context = browser.new_context(viewport={'width': 1280, 'height': 866}, http_credentials={'username': USER, 'password': PASSWORD})
         page = context.new_page()
         page.on('pageerror', lambda e: problems.append(str(e)))
         story(page)
+        phone(page, 'Sunday 22:00')
+        dashboard(page, 'Sunday 22:00', 'Ahead 1 10.00 100.0', 'iris-bi-dashboard.png')
         portal = context.new_page()
         portal.set_viewport_size({'width': 1360, 'height': 900})
-        portal_picture(portal, '/csp/sc/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=Humidity%20Guard/Humidity.dashboard', 'iris-bi-dashboard.png', 12000)
         hour = hour_back(page, 75)
         next(hour)
         portal_picture(portal, '/csp/sc/EnsPortal.WFWorklist.zen', 'workflow-worklist.png', 5000)
@@ -260,7 +302,7 @@ def main():
         next(hour)
         decision(page)
         nobody_answers(page)
-        the_racks(page)
+        the_climate_room(page)
         fault_drill(page)
         cover(browser)
         browser.close()
