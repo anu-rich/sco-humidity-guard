@@ -4,11 +4,11 @@ Damp air is on its way to the cookies. InterSystems Supply Chain Orchestrator (S
 
 [![CI](https://github.com/anu-rich/sco-humidity-guard/actions/workflows/ci.yml/badge.svg)](https://github.com/anu-rich/sco-humidity-guard/actions/workflows/ci.yml) ![IPM 1.2.0](https://img.shields.io/badge/IPM-1.2.0-blue) ![MIT](https://img.shields.io/badge/licence-MIT-green)
 
-**[Online demo](https://humidity-guard.developer.iris-cloud.app/)** (no login) · [Video](https://youtu.be/fD51o4SBDZE) · [For judges](#for-judges-three-minutes) · [Install](#install) · [Bonus table](#bonus-table) · [How this was built](#how-this-was-built) · [Open Exchange](https://openexchange.intersystems.com/package/Humidity-Guard)
+**[Online demo](https://humidity-guard.developer.iris-cloud.app/)** (no login) · [Video](https://youtu.be/EC4HQoL7azI) · [For judges](#for-judges-three-minutes) · [Install](#install) · [Bonus table](#bonus-table) · [How this was built](#how-this-was-built) · [Open Exchange](https://openexchange.intersystems.com/package/Humidity-Guard)
 
 ![Sunday 22:00: the warning, what is at risk, and the decision the shift lead has to take](docs/page-issue-open.png)
 
-Lots, expiry dates and supplier deliveries come from the contest's dataset. It has no storage zones and no humidity data: the zones, the humidity limits and the indoor humidity are our own example data. The outdoor humidity comes from Open-Meteo's weather archive. The dataset gives every truck the same time, 09:00 without a time zone. SCO reads it as UTC, so here the trucks arrive at 04:00; read as local time, no delivery would be at risk.
+Lots, expiry dates and supplier deliveries come from the contest's dataset. It has no storage zones and no humidity data: the zones, the humidity limits and the indoor humidity are our own example data. The outdoor humidity comes from Open-Meteo's weather archive. The dataset gives every truck the same time, 09:00 without a time zone. SCO reads it as UTC, so here the trucks arrive at 04:00; read as local time, no delivery would be at risk, and the same rule would advise the climate room.
 
 ## TL;DR
 
@@ -105,7 +105,7 @@ Sam runs the CrunchCo Distribution Center in Harrisburg, Pennsylvania. The data 
 
 ## Demo and video
 
-The [online demo](https://humidity-guard.developer.iris-cloud.app/) runs on InterSystems Developer Cloud: one story shared by all visitors, which starts over by itself after 15 quiet minutes. The dashboard, the Workflow inbox and the production are shown there as pictures. The [video](https://youtu.be/fD51o4SBDZE) (3:33) was recorded automatically from the running application, with captions and no voice-over.
+The [online demo](https://humidity-guard.developer.iris-cloud.app/) runs on InterSystems Developer Cloud: one story shared by all visitors, which starts over by itself after 15 quiet minutes. The dashboard, the Workflow inbox and the production are shown there as pictures. The [video](https://youtu.be/EC4HQoL7azI) (3:54) was recorded automatically from the running application, with captions and no voice-over.
 
 ## Reusable parts
 
@@ -161,7 +161,7 @@ In the Bonus Table template the organizers posted in the comments to the [techno
 | Complete the Survey | the contest's participant questionnaire, answered for this project on 2026-12-09 | + |
 | First Article on Developer Community |  |  |
 | Second Article on Developer Community |  |  |
-| Video | [Sam's Monday morning on YouTube](https://youtu.be/fD51o4SBDZE), 3:33, recorded from the running application | + |
+| Video | [Sam's Monday morning on YouTube](https://youtu.be/EC4HQoL7azI), 3:54, recorded from the running application | + |
 
 Total: 23 points (Build Your Own Dataset 3, Embedded Python 3, Docker Container Usage 2, IPM Package Deployment 2, Online Demo 2, Implement an InterSystems Community Idea 4, Find a Bug in Supply Chain Orchestrator 3, Complete the Survey 1, Video 3).
 
