@@ -162,7 +162,7 @@ def main():
         page.wait_for_selector('button.moveback:not([disabled])')
         mark(page, '#moved')
         caption(page, 'But the page warns: on Tuesday from 04:00, lane D1 is modelled to pass the limit again, too briefly for an SCO issue.', 7)
-        caption(page, 'So Sam moves back only the lot that is picked on Monday.', 4)
+        caption(page, 'So only what is picked on Monday goes back.', 4)
         page.locator('#moved li', has_text='Butter Sugar Cookies').locator('button.moveback').click()
         page.wait_for_load_state('networkidle')
         page.wait_for_timeout(3000)
