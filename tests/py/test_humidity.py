@@ -272,8 +272,11 @@ class HumidityLifecycleTest(unittest.TestCase):
         reset = history(object='ProductInventory', field='storageZone', limit=10)
         self.assertTrue(any(c['channel'] == 'Replay reset' for c in reset), reset)
         second = wait_for(lambda: issues_for(second_uid), 180, 'SCO opens an issue for the new window')[0]['uid']
-        # SCO answers 409 until it has registered the workflow task
-        wait_for(lambda: call('POST', f'{H}/issues/{second}/decision', {'option': 'B'})[0] == 200, 240, 'SCO accepts the answer B')
+        # like the page: answer once SCO has registered the workflow task
+        wait_for(lambda: (lambda i: (i.get('latestAnalysis') or {}).get('status') == 'workflow' and (i.get('task') or {}).get('id'))(state()['issue']),
+                 240, 'SCO asks the shift lead')
+        status, _, body = call('POST', f'{H}/issues/{second}/decision', {'option': 'B'})
+        self.assertEqual(status, 200, body)
         closed = wait_for(lambda: (lambda i: i if i.get('status') == 'closed' else None)(issue(second)), 120, 'SCO closes the issue after option B')
         self.assertEqual((closed['resolutionType'], closed['latestAnalysis']['actionTaken']), ('bpl', 'B'))
         changes = history(issue=second)

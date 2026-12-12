@@ -34,13 +34,7 @@ Method TestMasterTaskRunsWithAnOpenFeedIssue()
 	set sc = ##class(HGuard.Feed.Health).OpenFeedIssue(uid, 3)
 	do $$$AssertStatusOK(sc, "SCO opens the feed issue")
 	do $$$AssertEquals(##class(HGuard.Feed.Health).IssueStatus(uid), "open")
-	set sc = $$$OK
-	try {
-		set sc = ##class(SC.Tasks.MasterTask).%New().OnTask()
-	} catch ex {
-		set sc = ex.AsStatus()
-	}
-	do $$$AssertStatusOK(sc, "SC.Tasks.MasterTask with an open feed issue")
+	do $$$AssertStatusOK(##class(HGuard.Test.SCOTasksTest).RunMasterTask(), "SC.Tasks.MasterTask with an open feed issue")
 	set sc = ##class(HGuard.Feed.Health).CloseFeedIssue(uid, "Closed by the unit test")
 	do $$$AssertStatusOK(sc, "SCO closes the feed issue")
 	do $$$AssertEquals(##class(HGuard.Feed.Health).IssueStatus(uid), "closed")
