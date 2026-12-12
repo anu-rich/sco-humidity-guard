@@ -1,18 +1,20 @@
-"""Screenshots of the running application for the README (docs/), taken with a headless browser.
+"""Plays the README's story on the running application with a headless browser, checks each step on the
+page, and takes the pictures for docs/.
 
     python3 .github/scripts/screenshots.py OUTPUT_FOLDER
 
-Waits until SCO has opened the damp-air issue and its analysis has reached the workflow step, then
-captures the Humidity Guard page, the IRIS BI dashboard, the Workflow inbox and the production, makes
-the shift lead's decision on the page and captures the result. Needs the Python package playwright
-with its Chromium browser.
+The steps are those of "For judges: three minutes" and "Sam's Monday in 5 minutes": the warning, what is at
+risk, option A and SCO closing the issue, Monday 06:00, the field history of a lot, Monday 11:00 and a lot
+moving back, Start again, the issue that nobody answers, option B, and the fault drill; and, while two pictures
+of the Management Portal are taken, the replay clock an hour back and forward again. How long SCO takes is printed.
+The expected figures are the README's; the tests in tests/py recompute them from the raw files. Pictures of
+the page show its first screen only (1280 x 800). Needs the Python package playwright with its Chromium
+browser, and the Inter typeface for the same look on every runner.
 """
 import base64
-import json
 import os
 import sys
 import time
-import urllib.request
 
 from playwright.sync_api import sync_playwright
 
@@ -20,24 +22,21 @@ BASE = os.environ.get('BASE_URL', 'http://localhost:52773')
 USER = os.environ.get('IRIS_USER', 'superuser')
 PASSWORD = os.environ.get('IRIS_PASSWORD', 'SYS')
 OUT = sys.argv[1] if len(sys.argv) > 1 else 'docs'
+DOCS = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'docs')
+failures = []
 
 
-def get(path):
-    request = urllib.request.Request(BASE + path)
-    request.add_header('Authorization', 'Basic ' + base64.b64encode(f'{USER}:{PASSWORD}'.encode()).decode())
-    with urllib.request.urlopen(request, timeout=120) as response:
-        return json.loads(response.read().decode('utf-8'))
+def check(name, got, wanted):
+    """Compare a text of the page with what the README says; wanted may be a part of it."""
+    got = got.replace('\xa0', ' ') if isinstance(got, str) else got
+    ok = wanted in got if isinstance(wanted, str) else got == wanted
+    print(('PASS ' if ok else 'FAIL ') + name + ('' if ok else f': expected {wanted!r}, the page shows {got!r}'), flush=True)
+    if not ok:
+        failures.append(name)
 
 
-def wait_for_workflow(seconds=300):
-    deadline = time.time() + seconds
-    while time.time() < deadline:
-        state = get('/hguard/api/v1/humidity/')
-        issue = state.get('issue') or {}
-        if (issue.get('latestAnalysis') or {}).get('status') == 'workflow':
-            return issue['uid']
-        time.sleep(5)
-    raise SystemExit('the issue did not reach the workflow step in time')
+def path_of(name):
+    return os.path.join(OUT, name)
 
 
 def portal_login_if_asked(page):
@@ -54,41 +53,220 @@ def portal_login_if_asked(page):
     return True
 
 
-def shot(page, url, name, wait_ms):
-    page.goto(url, wait_until='networkidle')
+def portal_picture(page, path, name, wait_ms):
+    page.goto(BASE + path, wait_until='networkidle')
     if portal_login_if_asked(page):
-        page.goto(url, wait_until='networkidle')
+        page.goto(BASE + path, wait_until='networkidle')
     page.wait_for_timeout(wait_ms)
-    page.screenshot(path=os.path.join(OUT, name), full_page=True)
-    print('saved', name)
+    page.screenshot(path=path_of(name), full_page=True)
+    print('saved', name, flush=True)
+
+
+def picture(page, name):
+    page.mouse.move(5, 5)
+    page.wait_for_timeout(600)
+    page.screenshot(path=path_of(name))
+    print('saved', name, flush=True)
+
+
+def timed(page, what, selector, text, seconds):
+    """Wait until an element of the page shows a text; print and return how long it took."""
+    started = time.time()
+    page.locator(selector, has_text=text).first.wait_for(timeout=seconds * 1000)
+    took = time.time() - started
+    print('TIME %s: %.0f s' % (what, took), flush=True)
+    return took
+
+
+def clock_button(page, selector):
+    with page.expect_response(lambda r: '/humidity/replay' in r.url and r.request.method == 'POST'):
+        page.click('#replaybar ' + selector)
+    page.wait_for_timeout(700)
+
+
+def steps(page):
+    return [li.get_attribute('class') or '' for li in page.locator('#steps li').all()]
+
+
+def story(page):
+    page.goto(BASE + '/hguard/', wait_until='networkidle')
+    timed(page, 'the issue is open and SCO asks the shift lead', '#issue button', 'choose A', 300)
+
+    print('-- Sunday 22:00', flush=True)
+    check('the clock', page.inner_text('#clock'), 'Sunday 13 December, 22:00')
+    check('the warning', page.inner_text('#level'), 'High')
+    check('the damp hours', page.inner_text('#windowtext'), 'Damp air from Monday 01:00 to 11:00.')
+    check('the peak', page.inner_text('#windowfacts'), 'peaks at 100 %: 10 hours at or above 85 %')
+    check('what is at risk', page.inner_text('#risk'), '3 lots and 2 deliveries')
+    rows = [' '.join(r.inner_text().split()) for r in page.locator('#risks tr').all()]
+    check('the list, one line each', rows, [
+        'Lots in dock staging D1 Units Shelf life on Monday', 'Butter Sugar Cookies (12 ct) 2,960 28 days',
+        'Gingerbread House Kit 210 26 days', 'Gingerbread Cookies (10 ct) 93 21 days, cannot ship',
+        'Arriving Monday 04:00 Units Supplier', 'Gingerbread House Kit 304 Harvest Hollow Nut Co.',
+        'Gingerbread Cookies (10 ct) 130 Golden Oven Bakery'])
+    check('why', page.inner_text('#riskwhy'), 'From Monday 04:00, with the dock doors open, D1 is modelled to pass their limit of 60 % and reach 66.3 %.')
+    check('the trucks', page.inner_text('#windowtrucks'), '7 supplier deliveries are due to arrive in these hours, 3 of them later than promised.')
+    check('what is example data', page.inner_text('#riskwhy'), 'Storage zones, limits and indoor humidity are our own example data.')
+    check('the options', [' '.join(o.inner_text().split()) for o in page.locator('.option').all()], [
+        'A. Move 3 lots, receive 2 deliveries in climate room C recommended Peaks at 41.2 %, 5 of 6 free places. '
+        '2 more lots arriving then are kept there too: only 1 place is left. Shift lead: choose A',
+        'B. The same in ambient racks A Peaks at 50.3 %, 5 of 20 free places. Choose B',
+        'C. Cover the pallets in place Choose C'])
+    check('what speaks against moving all of it', page.inner_text('#issue'), 'Both deliveries are early (promised for 17 and 18 Dec): after the damp air they need no place.')
+    check('the strip: SCO asks', steps(page), ['done', 'done', 'now', '', ''])
+    chart = page.locator('#chart').bounding_box()
+    page.mouse.move(chart['x'] + chart['width'] * 0.6, chart['y'] + 60)
+    check('the chart answers the pointer', page.inner_text('#chart .tip'), 'dock staging D1')
+    picture(page, 'page-issue-open.png')
+
+
+def hour_back(page, seconds):
+    """An hour back the damp air is more than 3 hours away. The issue must survive SCO's next checks, because SCO
+    raises an issue only once per record. In two parts, with other work in between: next() runs each."""
+    print('-- one hour back for %d s, and forward again' % seconds, flush=True)
+    started = time.time()
+    page.click('#replaybar summary')
+    clock_button(page, '[data-hours="-1"]')
+    check('the clock', page.inner_text('#clock'), 'Sunday 13 December, 21:00')
+    check('the warning', page.inner_text('#level'), 'Watch')
+    yield
+    page.wait_for_timeout(max(0, seconds - (time.time() - started)) * 1000)
+    page.reload(wait_until='networkidle')
+    page.click('#replaybar summary')
+    clock_button(page, '[data-hours="1"]')
+    page.click('#replaybar summary')
+    check('the clock', page.inner_text('#clock'), 'Sunday 13 December, 22:00')
+    check('SCO still asks the shift lead', steps(page), ['done', 'done', 'now', '', ''])
+    yield
+
+
+def decision(page):
+    page.wait_for_selector('button.decide[data-option="A"]')
+    print('-- the shift lead chooses A', flush=True)
+    page.click('button.decide[data-option="A"]')
+    took = timed(page, 'from the click to the closed issue', '#issue', 'closed by SCO', 60)
+    check('in about ten seconds', took < 15, True)
+    check('the outcome', page.inner_text('#issue'), 'Moved 3 of 3 lots to zone C; 2 of 2 delivery lines to be received in zone C.')
+    check('nothing at risk', page.inner_text('#risk'), 'Nothing')
+    check('the strip: all done', steps(page), ['done'] * 5)
+    picture(page, 'page-after-decision.png')
+
+    print('-- Monday 06:00, the field history', flush=True)
+    clock_button(page, '[data-local="30"]')
+    check('Sam arrives', page.inner_text('#clock'), 'Monday 14 December, 06:00')
+    check('still damp outside', page.inner_text('#windowtext'), 'Damp air until Monday 11:00.')
+    check('nothing at risk', page.inner_text('#risk'), 'Nothing')
+    page.click('#fieldhistory > summary')
+    check('five changes', page.locator('#audit tr').count(), 5)
+    page.click('#audit a.record:has-text("Butter Sugar Cookies")')
+    page.locator('#auditfilter', has_text='Showing').wait_for()
+    page.wait_for_timeout(700)
+    first = ' '.join(page.locator('#audit tr').first.inner_text().split())
+    check('from where, to where', first, 'D1 C')
+    check('why', first, 'zone D1 modelled to reach 66.3 %, Butter Sugar Cookies (12 ct) limit 60 %')
+
+    print('-- Monday 11:00, a lot moves back', flush=True)
+    clock_button(page, '[data-local="35"]')
+    check('the damp air has passed', page.inner_text('#windowtext'), 'No damp window ahead.')
+    check('three lots can go back', page.locator('#moved button.moveback').count(), 3)
+    check('what speaks against it', page.inner_text('#moved'), 'The air is dry again, until Tuesday 04:00. Then D1 is modelled to pass the limit of 60 % once more (62.2 %). Move back only what is picked before that:')
+    check('one of them cannot ship', page.locator('#moved li', has_text='cannot ship').inner_text(), 'Gingerbread Cookies (10 ct)')
+    page.click('#moved li:has-text("Butter Sugar Cookies") button')
+    page.wait_for_function("document.querySelectorAll('#moved button.moveback').length === 2")
+    page.wait_for_function("document.querySelectorAll('#audit tr').length === 3")
+    check('the history has the way back', ' '.join(page.locator('#audit tr').first.inner_text().split()), 'C D1')
+
+
+def nobody_answers(page):
+    print('-- Start again, nobody answers', flush=True)
+    clock_button(page, '[data-reset="1"]')
+    check('the page says that SCO is at work', page.inner_text('#issue'), 'the issue appears within two minutes')
+    before = page.inner_text('#issue .elapsed')
+    page.wait_for_timeout(2000)
+    check('its clock moves', page.inner_text('#issue .elapsed') != before, True)
+    took = timed(page, 'from Start again to the next question', '#issue button', 'choose A', 180)
+    check('within two minutes', took < 120, True)
+    clock_button(page, '[data-local="35"]')
+    took = timed(page, 'from Monday 11:00 to the issue closed by itself', '#issue', 'Closed by itself.', 180)
+    check('within two minutes', took < 120, True)
+    check('the strip: no lot moved', steps(page), ['done', 'done', 'done', 'skip', 'done'])
+
+
+def the_racks(page):
+    print('-- Start again, the shift lead chooses B', flush=True)
+    clock_button(page, '[data-reset="1"]')
+    timed(page, 'from Start again to the next question', '#issue button', 'choose A', 180)
+    page.click('button.decide[data-option="B"]')
+    timed(page, 'from the click on B to the closed issue', '#issue', 'closed by SCO', 60)
+    check('the outcome', page.inner_text('#issue'), 'Moved 3 of 3 lots to zone A; 2 of 2 delivery lines to be received in zone A.')
+    check('nothing at risk', page.inner_text('#risk'), 'Nothing')
+    check('where the lots are', ' '.join(page.locator('#risks tr').first.inner_text().split()), 'Now in ambient racks A')
+    check('the strip: all done', steps(page), ['done'] * 5)
+
+
+def fault_drill(page):
+    print('-- the fault drill', flush=True)
+    page.click('#weather > summary')
+    page.click('#drill')
+    took = timed(page, 'the fault drill', '#feedstatus', 'is open', 120)
+    check('about half a minute', took < 60, True)
+    check('the errors are summed up by pattern', page.inner_text('#feederrors'), 'HTTP 503')
+    page.click('#enddrill')
+    timed(page, 'the end of the drill', '#feedstatus', 'feed OK', 60)
+
+
+# The cover for the listing: the name, the one sentence, and the first screen of the page.
+COVER = """<!doctype html><meta charset="utf-8"><style>
+body { margin: 0; width: 1280px; height: 640px; overflow: hidden; position: relative; color: #fff; font-family: Inter, sans-serif;
+  background: linear-gradient(125deg, #0a2f5c, #0b5cad); }
+.words { position: absolute; left: 56px; top: 92px; width: 400px; }
+.words img { width: 92px; height: 92px; }
+h1 { margin: 18px 0 14px; font-size: 48px; line-height: 1.1; letter-spacing: -0.5px; }
+p { margin: 0; font-size: 23px; line-height: 1.42; }
+.page { position: absolute; left: 490px; top: 84px; width: 752px; border-radius: 12px; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45); }
+</style><div class="words"><img src="data:image/svg+xml;base64,LOGO"><h1>Humidity Guard</h1>
+<p>Damp air is on its way to the cookies. Supply Chain Orchestrator opens the issue, works out which lots are at risk, asks the
+shift lead, moves the lots and closes the issue.</p></div><img class="page" src="data:image/png;base64,PAGE">"""
+
+
+def cover(browser):
+    with open(os.path.join(DOCS, 'logo.svg'), encoding='utf-8') as f:
+        logo = f.read().replace('#0b5cad', '#tmp').replace('#fff', '#0b5cad').replace('#tmp', '#fff')
+    with open(path_of('page-issue-open.png'), 'rb') as f:
+        shot = base64.b64encode(f.read()).decode()
+    page = browser.new_page(viewport={'width': 1280, 'height': 640})
+    page.set_content(COVER.replace('LOGO', base64.b64encode(logo.encode()).decode()).replace('PAGE', shot), wait_until='load')
+    page.screenshot(path=path_of('cover.png'))
+    print('saved cover.png', flush=True)
 
 
 def main():
     os.makedirs(OUT, exist_ok=True)
-    uid = wait_for_workflow()
-    print('issue in workflow:', uid)
+    problems = []
     with sync_playwright() as p:
         browser = p.chromium.launch()
-        context = browser.new_context(viewport={'width': 1360, 'height': 900}, http_credentials={'username': USER, 'password': PASSWORD})
+        context = browser.new_context(viewport={'width': 1280, 'height': 800}, http_credentials={'username': USER, 'password': PASSWORD})
         page = context.new_page()
-        shot(page, BASE + '/hguard/', '1-page-issue-open.png', 4000)
-        shot(page, BASE + '/csp/sc/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=Humidity%20Guard/Humidity.dashboard', '2-iris-bi-dashboard.png', 12000)
-        shot(page, BASE + '/csp/sc/EnsPortal.WFWorklist.zen', '3-workflow-inbox.png', 5000)
-        shot(page, BASE + '/csp/sc/EnsPortal.ProductionConfig.zen', '4-sco-production.png', 6000)
-        page.goto(BASE + '/hguard/', wait_until='networkidle')
-        page.wait_for_timeout(3000)
-        page.click('button.decide[data-option="A"]')
-        deadline = time.time() + 90
-        while time.time() < deadline:
-            issue = get('/hguard/api/v1/humidity/').get('issue') or {}
-            if issue.get('status') == 'closed':
-                break
-            time.sleep(3)
-        page.reload(wait_until='networkidle')
-        page.wait_for_timeout(4000)
-        page.screenshot(path=os.path.join(OUT, '5-page-after-decision.png'), full_page=True)
-        print('saved 5-page-after-decision.png')
+        page.on('pageerror', lambda e: problems.append(str(e)))
+        story(page)
+        portal = context.new_page()
+        portal.set_viewport_size({'width': 1360, 'height': 900})
+        portal_picture(portal, '/csp/sc/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=Humidity%20Guard/Humidity.dashboard', 'iris-bi-dashboard.png', 12000)
+        hour = hour_back(page, 75)
+        next(hour)
+        portal_picture(portal, '/csp/sc/EnsPortal.WFWorklist.zen', 'workflow-worklist.png', 5000)
+        portal_picture(portal, '/csp/sc/EnsPortal.ProductionConfig.zen', 'sco-production.png', 6000)
+        portal.close()
+        next(hour)
+        decision(page)
+        nobody_answers(page)
+        the_racks(page)
+        fault_drill(page)
+        cover(browser)
         browser.close()
+    check('no script error on the page', problems, [])
+    print(f'{len(failures)} failed: {failures}' if failures else 'the page shows what the README says')
+    sys.exit(1 if failures else 0)
 
 
 if __name__ == '__main__':

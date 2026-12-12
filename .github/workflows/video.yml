@@ -19,11 +19,12 @@ jobs:
       - name: Install, exactly as the README says
         run: bash .github/scripts/readme-steps.sh install
 
-      - name: Headless browser and ffmpeg
+      - name: Headless browser, the Inter typeface (SIL Open Font License) and ffmpeg
         run: |
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install --quiet playwright==1.48.0
           "$RUNNER_TEMP/venv/bin/python" -m playwright install --with-deps chromium
+          sudo apt-get install -y -qq fonts-inter > /dev/null
           command -v ffmpeg || { sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg; }
           ffmpeg -version | head -n 1
 

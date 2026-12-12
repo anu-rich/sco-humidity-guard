@@ -33,8 +33,8 @@ window.__caption = (text) => {
   if (!bar) {
     bar = document.createElement('div');
     bar.id = '__caption';
-    bar.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);max-width:88%;z-index:99999;' +
-      'background:rgba(15,20,30,0.88);color:#fff;font:600 26px/1.35 system-ui,-apple-system,"Segoe UI",sans-serif;' +
+    bar.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);width:max-content;max-width:88%;z-index:99999;' +
+      'background:rgba(15,20,30,0.88);color:#fff;font:600 26px/1.35 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;' +
       'padding:14px 22px;border-radius:10px;text-align:center;box-shadow:0 4px 18px rgba(0,0,0,0.35)';
     document.body.appendChild(bar);
   }
@@ -44,13 +44,18 @@ window.__caption = (text) => {
 window.__mark = (selector) => {
   document.querySelectorAll('[data-video-mark]').forEach((el) => { el.style.outline = ''; el.removeAttribute('data-video-mark'); });
   const found = selector && document.querySelector(selector);
+  // the closed sections below the chart: only the one being talked about is open
+  const section = found && found.closest('details.card');
+  document.querySelectorAll('details.card').forEach((d) => { d.open = d === section; });
   // a card's heading stands for the whole card
-  const el = found && found.tagName === 'H2' ? (found.closest('section') || found) : found;
+  const el = found && found.tagName === 'H2' ? (found.closest('section, details') || found) : found;
   if (el) {
     el.setAttribute('data-video-mark', '1');
     el.style.outline = '4px solid #f5a623';
     el.style.outlineOffset = '3px';
-    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    // the cards of the first screen are shown with the top of the page, above the caption
+    if (el.getBoundingClientRect().bottom + window.scrollY < window.innerHeight - 130) window.scrollTo({ top: 0, behavior: 'smooth' });
+    else el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 };
 """
@@ -110,33 +115,29 @@ def main():
         caption(page, "Sam's question: will the damp air spoil any stock tonight, and what will the night shift do about it?", 6)
 
         mark(page, '#h-outlook')
-        caption(page, 'Sunday 22:00: the forecast shows 10 hours at or above 85 % relative humidity from 01:00.', 6)
+        caption(page, 'Sunday 22:00: damp air is forecast from 01:00 to 11:00, 10 hours at or above 85 % relative humidity.', 6)
         mark(page, '#endpoint', 0.6)
         caption(page, 'The forecast comes over HTTP from the weather-mock container: recorded Open-Meteo data, outside IRIS.', 6)
         mark(page, '#h-chart')
         caption(page, 'Outdoors in black; the dock lanes D1 and D2 follow the damp air while the doors are open.', 6)
 
-        mark(page, '#h-issue')
-        caption(page, "SCO's per-minute task opened an issue for the damp window; a BPL analysis worked out what is at risk.", 7)
-        mark(page, '#h-lots')
-        caption(page, 'Three lots in lane D1 will pass their 60 % limit. The gingerbread cookies have only 21 days left: too soon to ship.', 7)
-        mark(page, '#h-deliveries')
-        caption(page, 'Seven supplier deliveries are due at 04:00, three of them late. Two lines would wait in the damp goods-in lane.', 8)
+        mark(page, '#steps')
+        caption(page, "SCO's own per-minute task opened the issue, and a business process worked out what is at risk.", 7)
+        mark(page, '#h-risk')
+        caption(page, 'Three lots in lane D1 will pass their limit of 60 %. Zones, limits and indoor humidity are our own example data.', 7)
+        caption(page, 'Seven supplier deliveries are due to arrive at 04:00, three of them later than promised. Two would wait in the damp goods-in lane.', 8)
 
         mark(page, '#h-issue')
-        page.evaluate("document.querySelector('#issue .options').scrollIntoView({behavior:'smooth', block:'center'})")
-        page.wait_for_timeout(1200)
-        caption(page, 'Option A: move the 3 lots to climate room C and receive the 2 lines there, 5 of its 6 free places.', 7)
+        caption(page, 'Option A: move the 3 lots to the climate room and receive the 2 deliveries there. It is the driest place, with 6 free places.', 7)
+        caption(page, 'Option B: the same in racks A, less dry but below the limit, with 20 free places.', 5)
+        caption(page, 'A is recommended, and the page says what speaks against it: two more lots arriving then are kept in the climate room too.', 7)
         caption(page, 'The night shift lead decides: option A.', 3)
         page.click('button.decide[data-option="A"]')
-        caption(page, "The answer goes to SCO's workflow API; the BPL moves the lots through SCO's Data API.", 4)
-        wait_until(lambda: issue_state().get('status') == 'closed', 120, 'SCO closes the issue')
-        page.reload(wait_until='networkidle')
-        page.wait_for_selector('#audit tr td a.record')
-        mark(page, '#h-issue')
+        caption(page, "The answer goes to SCO's workflow API; the business process moves the lots through SCO's Data API.", 4)
+        page.locator('#issue', has_text='closed by SCO').wait_for(timeout=120000)
+        mark(page, '#steps')
         caption(page, 'SCO closed the issue with the shift lead\'s note. Nothing is at risk any more.', 5)
-        mark(page, '#h-lots', 0.8)
-        mark(page, '#h-zones')
+        mark(page, '#h-risk')
         caption(page, 'The three lots are now in climate room C.', 4)
 
         mark(page, '#h-audit')
@@ -160,7 +161,8 @@ def main():
         caption(page, 'Monday 11:00: the damp air has passed (78 % and falling).', 5)
         page.wait_for_selector('button.moveback:not([disabled])')
         mark(page, '#moved')
-        caption(page, "Sam's decision: the air is dry again, so the lots go back to the dock for picking.", 6)
+        caption(page, 'But the page warns: on Tuesday from 04:00, lane D1 is modelled to pass the limit again.', 6)
+        caption(page, 'So Sam moves back only the lot that is picked on Monday.', 4)
         page.locator('#moved li', has_text='Butter Sugar Cookies').locator('button.moveback').click()
         page.wait_for_load_state('networkidle')
         page.wait_for_timeout(3000)
@@ -182,7 +184,7 @@ def main():
         page.evaluate("window.scrollTo({top:0, behavior:'smooth'})")
         page.wait_for_timeout(1500)
         page.evaluate('() => window.__mark(null)')
-        caption(page, 'Humidity Guard: a damp-air toolkit for InterSystems Supply Chain Orchestrator, with this reference application.', 6)
+        caption(page, 'Humidity Guard: SCO opens the issue, works out what is at risk, asks the shift lead, moves the lots and closes the issue.', 6)
         page.evaluate('() => window.__caption("")')
         page.wait_for_timeout(800)
         video = page.video

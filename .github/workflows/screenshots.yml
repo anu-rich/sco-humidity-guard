@@ -1,7 +1,8 @@
 name: screenshots
 
-# Manual: install as the README says, then take the README screenshots with a headless browser and
-# upload them as an artifact (they are copied into docs/ in a separate commit).
+# Manual: install as the README says, play the README's story in a headless browser with a check of each step
+# (.github/scripts/screenshots.py), and upload the pictures taken on the way as an artifact. They are copied
+# into docs/ in a separate commit.
 on:
   workflow_dispatch:
 
@@ -18,16 +19,17 @@ jobs:
       - name: Install, exactly as the README says
         run: bash .github/scripts/readme-steps.sh install
 
-      - name: Headless browser
+      - name: Headless browser, and the Inter typeface (SIL Open Font License) for the pictures
         run: |
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install --quiet playwright==1.48.0
           "$RUNNER_TEMP/venv/bin/python" -m playwright install --with-deps chromium
+          sudo apt-get install -y -qq fonts-inter > /dev/null
 
-      - name: Screenshots
+      - name: The story in the browser, and the pictures
         run: '"$RUNNER_TEMP/venv/bin/python" .github/scripts/screenshots.py "$RUNNER_TEMP/shots"'
 
-      - name: Upload screenshots
+      - name: Upload the pictures
         if: always()
         uses: actions/upload-artifact@v4
         with:
