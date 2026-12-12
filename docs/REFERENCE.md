@@ -55,6 +55,9 @@ Details behind the [README](../README.md), for people who read or reuse the code
   issue analysis (the KPI's `analysisService` names our BPL), handed to an Interoperability Workflow task with
   `saveWorkflowAnalysisToIssue()`, answered through SCO's `completeissueworkflow` API, and closed by SCO after
   `WorkflowActionStatus` (the action succeeded) or by itself as `noLongerValid`.
+- Texts have limits: SCO keeps 512 characters of an option's description, and a workflow task request takes 2,000 of its
+  message. A longer message stops the business process, and nobody is asked. So the options stay whole, and a long list
+  of lots is cut.
 - Two custom objects and four custom attributes are created through SCO's Data Model API
   (`/scmodel/v1/objects`, `/scmodel/v1/attributes`); SCO generates their classes and Data API paths. There is no
   web server while the image is built, so this runs when the container starts, and the classes that use the new
@@ -149,21 +152,30 @@ Only live mode looks at the real clock.
 - **Expiry of a lot at risk**: counted on the date of the damp window by the application's expiry rule (expired with 0
   days left or fewer, too soon to ship with 1 to 21 days left: this application's reading of the contest's 3-week rule).
 - **Deliveries due to arrive in the damp window**: SCO supply shipments to the DC, not yet arrived, whose estimated arrival falls
-  in the rest of the window. SCO's Data API gives the dataset's times in UTC, and the page shows them in US Eastern
-  time. A delivery line is at risk when the goods-in lane (zone D2) is modelled to reach the product's limit in the
+  in the rest of the window. The contest's dataset gives every shipment the time 09:00:00 without a time zone. SCO's Data
+  API returns it as UTC, so the application reads it as UTC, and the page shows it in US Eastern time: 04:00. Read as
+  local time, no delivery would be at risk; every line carries that answer too (`atRiskIfLocal`). A delivery line is at risk when the goods-in lane (zone D2) is modelled to reach the product's limit in the
   hour it is due to arrive. A delivery is late when its estimated arrival is after its committed time of arrival.
 - **The plan for the climate room**: its free positions (capacity minus lots stored) go first to goods that can still
   ship, then to the earliest risk, the more sensitive product, the more units; each lot and each delivery line takes
   one position; expired lots get none.
-- **The options.** A is the climate room, recommended when it has a position for everything at risk, because it is the
-  driest zone. B is another zone, when one exists that is modelled to stay below the limits of all these goods and has a
-  position for each; of several, the one where most lots of the same products stand. It is recommended when the climate
-  room is too small. C is to cover the pallets in place. Without such a zone, B is to cover the pallets and C to do nothing.
-- **What speaks against the advice** is named next to it, from the same data. Against the climate room: delivery lines of
-  the same hours that are not at risk but are kept there anyway (more than half of the product's lots stand there), when
-  fewer positions are left than they need. Against moving at all: deliveries at risk whose committed time is after the damp
-  window (they could arrive later, be on time, and need no place), and lots that can no longer ship. Against moving lots
-  back: the next hour within the forecast (48 hours) in which their old zone is modelled to reach the limit again.
+- **The places.** The climate room is the driest zone. Another zone would do when it is modelled to stay below the limits of
+  everything at risk and has a position for each item; of several, the one where most lots of the same products stand.
+- **The recommendation.** The climate room is recommended in two cases: when it takes everything at risk and still has a
+  position for each delivery line of the same hours that is not at risk but is kept there anyway (more than half of the
+  product's lots stand there); or when no other zone stays at least 5 points below the lowest limit, because the indoor
+  humidity is modelled, not measured. Otherwise the other zone is recommended. On the replayed night that is racks A; a
+  week later, when no truck arrives in the damp hours, it is the climate room (the tests check both).
+- **The options** are the two places and to cover everything in place and open the dock doors less; the recommended one is
+  always option A. Without another zone, the third option is to do nothing. Each option says what speaks against it.
+- **The doors as a measure**: the model's rule read backwards. Of the hours in which a zone with goods at risk reaches their
+  limit, the most whole minutes an hour the doors may stand open so that it does not, with the model's largest variation
+  (0.8 points) to spare. It is a measure, not a promise: the trucks of these hours want the doors.
+- **What speaks against moving at all**: deliveries at risk whose committed time is after the damp window (they could arrive
+  later, be on time, and need no place), and lots that can no longer ship. Against moving lots back: the next hour within
+  the forecast (48 hours) in which their old zone is modelled to reach the limit again, and whether SCO will open an issue
+  for it (only for 6 damp hours in a row).
+- **What is at stake**: units times the average purchase price of the product in SCO's purchase order lines.
 - **Severity** 3 when a High-sensitivity lot or delivery line is at risk, 2 for Medium only, 1 for none. **Urgency** 3
   when the first risk (a zone reaching a lot's limit, or a delivery at risk arriving) is within 2 hours, 2 within 8
   hours, 1 later.
@@ -174,7 +186,7 @@ Base URL `http://localhost:52773/hguard/api/v1`, Basic authentication, JSON in a
 
 | Method and path | What it does |
 |---|---|
-| `GET /humidity` | clock and mode, outlook (with the URL the weather came from), current damp window, lots and deliveries at risk with the plan and what speaks against parts of it, zones, lots moved for damp air (with the next hour in which their old zone passes the limit again), the SCO issue with its analysis and workflow task, recent issues, KPI values |
+| `GET /humidity` | clock and mode, outlook (with the URL the weather came from), current damp window, lots and deliveries at risk and what they cost, the options with what speaks for and against each, the doors as a measure, zones, lots moved for damp air (with the next hour in which their old zone passes the limit again), the SCO issue with its analysis and workflow task, recent issues, KPI values |
 | `GET /humidity/series` | hourly readings outdoors and per zone (`from`, `to` optional, UTC) |
 | `POST /humidity/replay` | `{"hours":1}`, `{"to":"2026-12-14T11:00:00Z"}` or `{"reset":true}`; moves the replay clock and polls |
 | `PUT /humidity/mode` | `{"mode":"replay"}`, `"fixture"` or `"live"` |

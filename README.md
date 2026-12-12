@@ -8,20 +8,20 @@ Damp air is on its way to the cookies. InterSystems Supply Chain Orchestrator (S
 
 ![Sunday 22:00: the warning, what is at risk, and the decision the shift lead has to take](docs/page-issue-open.png)
 
-The lots, their expiry dates and the supplier deliveries come from the contest's dataset. It has no storage zones and no humidity data, so the zones, the humidity limits of the goods and the indoor humidity are our own example data. The outdoor humidity comes from Open-Meteo's weather archive.
+Lots, expiry dates and supplier deliveries come from the contest's dataset. It has no storage zones and no humidity data: the zones, the humidity limits and the indoor humidity are our own example data. The outdoor humidity comes from Open-Meteo's weather archive. The dataset gives every truck the same time, 09:00 without a time zone. SCO reads it as UTC, so here the trucks arrive at 04:00; read as local time, no delivery would be at risk.
 
 ## TL;DR
 
 - Sam usually finds out when the cookies are already soft. Here he finds a closed issue: what was at risk, who decided, what was moved.
 - SCO itself runs the whole life of the issue: KPI, analysis, a person's decision, action, closing.
-- Expiry dates count: goods that can still ship get the places in the climate room first, expired ones get none.
-- Supplier trucks due to arrive in the damp hours are in the picture: late ones marked, goods at risk sent to the climate room.
+- The advice comes with its reasons: which place is better and why, what speaks against it, and the measure without any move.
+- Expiry dates and supplier trucks count: what can no longer ship, what arrives in the damp hours, and what arrives late.
 - The weather arrives over HTTP, live or as a recorded damp night, so that everybody sees the same story. Three commands install it.
 
 ## For judges: three minutes
 
-1. Open the [demo](https://humidity-guard.developer.iris-cloud.app/). It is Sunday, 22:00: damp air from 01:00, three lots and two deliveries at risk. (All visitors share one story. If the clock says something else, press **Start again**; SCO opens the issue within two minutes.)
-2. Two places would protect the goods. The page recommends the climate room and says what speaks against it. Press **Shift lead: choose A**. In about ten seconds the lots are in the climate room and SCO has closed the issue.
+1. Open the [demo](https://humidity-guard.developer.iris-cloud.app/). It is Sunday, 22:00: damp air from 01:00, three lots and two deliveries at risk. (All visitors share one story. If the page does not ask the shift lead, press **Start again**; SCO opens the issue within two minutes.)
+2. Two places would protect the goods. The page recommends racks A, says why, and what speaks against it. Press **Shift lead: choose A**. In about ten seconds the lots are in racks A and SCO has closed the issue.
 3. Press **Monday 06:00**: Sam arrives, it is still damp outside, and nothing is at risk.
 4. Open **Field history** and click a lot: where it has been, when, who decided and why.
 5. Press **Start again**, wait for the new issue (SCO checks once a minute), and do not answer it. Press **Monday 11:00**: SCO closes it by itself.
@@ -41,14 +41,14 @@ The lots, their expiry dates and the supplier deliveries come from the contest's
 | Problem | What Sam gets here | SCO features |
 |---|---|---|
 | Damp air | a warning, the lots at risk, a decision, the move, a closed issue | Data Integration, custom objects, Business KPI, Issue Management with analysis and workflow, dashboard |
-| Expiring stock | the expiry of every lot at risk; goods that can still ship go to the climate room first | inventory data |
+| Expiring stock | the expiry of every lot at risk; in the climate room, goods that can still ship come first | inventory data |
 | Late suppliers | the trucks due to arrive in the damp hours, late ones marked | supply shipments |
 
-More from the same author: [Control Tower](https://github.com/anu-rich/holiday-rush-control-tower), Sam's whole morning on one page, and [FEFO Picker](https://github.com/anu-rich/sco-fefo-picker), expiring stock from the shelf to the dock. Each installs on its own. They use the same ports and an empty SCO instance, so run one at a time.
+More from this account: [Control Tower](https://github.com/anu-rich/holiday-rush-control-tower), Sam's whole morning on one page, and [FEFO Picker](https://github.com/anu-rich/sco-fefo-picker), expiring stock from the shelf to the dock. Each installs on its own; they use the same ports, so run one at a time.
 
 ## Install
 
-You need Docker (Engine 24 or later, or Docker Desktop) with Compose v2.1.1 or later, about 4 GB of free memory and 8 GB of disk, the free ports 52773, 1972 and 8773, and internet access for the first build. Linux, macOS or Windows.
+You need Docker (Engine 24 or later, or Docker Desktop) with Compose v2.1.1 or later, about 4 GB of memory and 8 GB of disk, the free ports 52773, 1972 and 8773, and internet access for the first build. CI tests it on Linux.
 
 <!-- ci:install -->
 ```bash
@@ -58,15 +58,15 @@ docker compose up -d --build --wait
 ```
 <!-- /ci:install -->
 
-The last command returns when everything is ready: about 3 minutes on a GitHub-hosted runner, most of it the 1.6 GB image download. It starts SCO Community Edition with the contest dataset and this application, the Web Gateway, and a weather mock that serves recorded weather over HTTP ([step by step](docs/REFERENCE.md#what-happens-during-the-install)). `docker compose down` stops and removes it.
+The last command returns when everything is ready: 2 to 3 minutes on a GitHub-hosted runner; on a slower line add the download of the 1.6 GB image. It starts SCO Community Edition with the contest dataset and this application, the Web Gateway, and a weather mock that serves recorded weather over HTTP ([step by step](docs/REFERENCE.md#what-happens-during-the-install)). `docker compose down` stops and removes it.
 
-For the real weather instead of the replayed night, write `HUMIDITY_MODE=live` into a file named `.env` in the same folder and run `docker compose up -d --wait` again. The real forecast tells the same story: on 12 December 2026 live mode showed damp air at this warehouse from Monday 14 December, 01:00, peak 97 % ([run 48996080124](https://github.com/anu-rich/sco-humidity-guard/actions/runs/48996080124)).
+For the real weather, write `HUMIDITY_MODE=live` into a file `.env` in the same folder and run `docker compose up -d --wait` again. On 12 December 2026 it told the same story: damp air from Monday 14 December, 01:00, peak 97 % ([run 49004810598](https://github.com/anu-rich/sco-humidity-guard/actions/runs/49004810598)).
 
 With IPM, in the `SC` namespace of an SCO instance without other data: `zpm "install sco-humidity-guard"`, then `do ##class(HGuard.Setup).AfterStart()` ([details](docs/REFERENCE.md#the-ipm-package)).
 
 ## Open
 
-Log in as `superuser` with password `SYS`, the Community Edition's default. In the demo this one login also plays the night shift lead.
+Log in as `superuser` with password `SYS`, the Community Edition's default. This one login also plays the night shift lead.
 
 <!-- ci:urls -->
 | What | URL |
@@ -84,19 +84,24 @@ Log in as `superuser` with password `SYS`, the Community Edition's default. In t
 
 ## Sam's Monday in 5 minutes
 
-Sam runs the CrunchCo Distribution Center in Harrisburg, Pennsylvania. The data is a snapshot of Friday 11 December 2026. The page replays a real damp night at that place (4–5 December 2016) on the night from Sunday 13 to Monday 14 December. Sam's question: *did the damp night spoil anything, and what did the night shift do about it?*
+Sam runs the CrunchCo Distribution Center in Harrisburg, Pennsylvania. The data is a snapshot of Friday 11 December 2026. The page replays a real damp night at that place (4–5 December 2016) on the night from Sunday 13 to Monday 14 December.
 
 1. **Sunday 22:00, the warning.** Damp air from Monday 01:00 to 11:00, peak 100 %. Within about a minute SCO's own task opens the issue, and SCO's analysis runs our business process.
-2. **What is at risk.** From 04:00, with the dock doors open, the dock staging lane D1 is modelled to reach 66 %; the limit for cookies is 60 %. Three lots stand there: 2,960 Butter Sugar Cookies, 210 Gingerbread House Kits and 93 Gingerbread Cookies. Seven supplier deliveries are due to arrive at 04:00, three of them later than promised. Two would wait in damp air: 304 House Kits from Harvest Hollow Nut Co. and 130 Gingerbread Cookies from Golden Oven Bakery.
-3. **The decision.** SCO asks the night shift lead, on the page and in the Management Portal's Workflow inbox. Option A puts the goods into the climate room, the driest place: 41 %, 5 of 6 free places. B puts them into racks A: 50 %, below the limit, 20 free places. C covers the pallets in place. The page recommends A and says what speaks against it. Two lots of chocolate arrive at the same hour and are kept in the climate room too, where one place is left. Both deliveries at risk are early, promised for 17 and 18 December: after the damp air they need no place. And the 93 Gingerbread Cookies, 21 days before expiry, can no longer ship to stores. Choose A: our process moves the lots through SCO's Data API and SCO closes the issue.
+2. **What is at risk.** From 04:00, with the dock doors open, the dock staging lane D1 is modelled to reach 66 %; the limit for cookies is 60 %. Three of the six lots there are at risk: 2,960 Butter Sugar Cookies, 210 Gingerbread House Kits and 93 Gingerbread Cookies. Seven supplier deliveries are due to arrive at 04:00, three of them later than promised. Two would wait in damp air: 304 House Kits from Harvest Hollow Nut Co. and 130 Gingerbread Cookies from Golden Oven Bakery. All five cost USD 19,751.50 at purchase prices.
+3. **The decision.** SCO asks the night shift lead, on the page and in the Management Portal's Workflow inbox. Choose A: our process moves the lots through SCO's Data API and SCO closes the issue.
+   - **A, recommended: racks A.** Modelled at 50 %, well below the limit, 20 free places. And the climate room keeps its places for two lots of chocolate that arrive at the same hour.
+   - **B: the climate room.** Drier (41 %), but only one place would be left for the chocolate, and three expired lots block places.
+   - **C: no move.** With the dock doors open at most 26 instead of 39 minutes an hour, D1 stays at 59 % in our example model. But seven trucks want the doors.
+
+   What speaks against moving at all: both deliveries are early (promised for 17 and 18 December) and need no place after the damp air, and the 93 Gingerbread Cookies can no longer ship to stores.
 4. **Monday 06:00, Sam arrives.** Still damp outside, nothing at risk. *Field history* shows the five changes: what, from where to where, when, who and why.
-5. **Monday 11:00.** The damp air has passed, but the page warns: on Tuesday from 04:00, D1 is modelled to pass the limit again. So only the lot that is picked on Monday should go back. Press *Move back to D1*; its history gets a third entry.
-6. **The other endings.** *Start again*, wait for the new issue and choose B: the same goods go to racks A. Or do not answer and press *Monday 11:00*: SCO closes the issue by itself.
+5. **Monday 11:00.** The damp air has passed, but the page warns: on Tuesday from 04:00, D1 is modelled to pass the limit again, too briefly for an SCO issue. So only what is picked on Monday should go back. Press *Move back to D1*; its history gets a third entry.
+6. **The other endings.** *Start again*, wait for the new issue and choose B: the same goods go to the climate room. Or do not answer and press *Monday 11:00*: SCO closes the issue by itself.
 7. **A broken weather feed.** Under *Weather*, press *Fault drill*: three polls fail (about half a minute), the errors are summed up by pattern, and the feed gets its own SCO issue. *End the drill* closes it.
 
 | After the decision | IRIS BI dashboard | Workflow inbox | SCO production with our hosts |
 |---|---|---|---|
-| ![The page after option A: the issue is closed by SCO and nothing is at risk](docs/page-after-decision.png) | ![Humidity by hour, outdoors and per zone, and the damp windows](docs/iris-bi-dashboard.png) | ![The Management Portal's worklist with the shift lead's task](docs/workflow-worklist.png) | ![SCO's hosts and ours, all running](docs/sco-production.png) |
+| ![The page after option A: nothing is at risk](docs/page-after-decision.png) | ![Humidity by hour, outdoors and per zone, and the damp windows](docs/iris-bi-dashboard.png) | ![The Management Portal's worklist with the shift lead's task](docs/workflow-worklist.png) | ![SCO's hosts and ours, all running](docs/sco-production.png) |
 
 ## Demo and video
 
@@ -137,7 +142,7 @@ python3 -m unittest discover -s tests/py -v
 ```
 <!-- /ci:test -->
 
-The first command runs the ObjectScript unit tests in the container; SCO's per-minute task is run there too and must end without an error. The second (Python 3.9 or later) follows real issues through SCO: answered with A, answered with B, not answered. It takes a few minutes, because it waits for SCO's own clock. The expected values come from [`oracle_humidity.py`](tests/py/oracle_humidity.py), which reads the raw files and shares no code with the application.
+The first command runs the ObjectScript unit tests; they also run SCO's per-minute task, which must end without an error. The second (Python 3.9 or later) follows real issues through SCO: answered with A, with B, and not at all. It takes a few minutes, waiting for SCO's own clock. The expected values come from [`oracle_humidity.py`](tests/py/oracle_humidity.py), which shares no code with the application.
 
 ## Bonus table
 
@@ -152,7 +157,7 @@ In the Bonus Table template the organizers posted in the comments to the [techno
 | IPM Package Deployment | `zpm "install sco-humidity-guard"` from the community registry; installed from there into a fresh SCO container and checked ([run 48264644084](https://github.com/anu-rich/sco-humidity-guard/actions/runs/48264644084), version 1.1.0); see [the IPM package](docs/REFERENCE.md#the-ipm-package) | + |
 | Online Demo | https://humidity-guard.developer.iris-cloud.app/ on InterSystems Developer Cloud, no login; see [Demo and video](#demo-and-video) | + |
 | Implement an InterSystems Community Idea | [DPI-I-978](https://ideas.intersystems.com/ideas/DPI-I-978): `HGuard.Audit.*`, *Field history* on the page, `/hguard/api/v1/audit`; see [Community Idea](#community-idea-field-level-audit-trail-dpi-i-978) | + |
-| Find a Bug in Supply Chain Orchestrator | reported by this entry's author, with steps to reproduce: [sco-bug-reports#45](https://github.com/intersystems-community/sco-bug-reports/issues/45) and [sco-bug-reports#49](https://github.com/intersystems-community/sco-bug-reports/issues/49) | + |
+| Find a Bug in Supply Chain Orchestrator | reported from this account, with steps to reproduce: [sco-bug-reports#45](https://github.com/intersystems-community/sco-bug-reports/issues/45) and [sco-bug-reports#49](https://github.com/intersystems-community/sco-bug-reports/issues/49) | + |
 | Complete the Survey | the contest's participant questionnaire, answered for this project on 2026-12-09 | + |
 | First Article on Developer Community |  |  |
 | Second Article on Developer Community |  |  |
@@ -162,7 +167,7 @@ Total: 23 points (Build Your Own Dataset 3, Embedded Python 3, Docker Container 
 
 ## What went wrong and how it was solved
 
-- **SCO raises an issue only once per record.** A KPI on the warehouse would have warned of the first damp night and then stayed silent, so every damp window is its own record with its own issue. A window that was announced stays announced when a newer forecast moves its start, because its issue would close and never come back.
+- **SCO raises an issue only once per record.** A KPI on the warehouse would have warned of the first damp night and then stayed silent, so every damp window is its own record with its own issue. A window once announced stays announced when a newer forecast moves its start; else its issue would close and never come back.
 - **`zpm "load"` runs the install in one transaction**, and SCO's per-minute task can hold a cube locked until that transaction ends. SCO's cubes are now built after the commit, with retries while a cube is locked.
 - **One broken issue KPI stops SCO's per-minute task:** the KPIs after it raise no issues ([sco-bug-reports#39](https://github.com/intersystems-community/sco-bug-reports/issues/39)). Every KPI is checked before it is deployed, and a test runs the whole task and fails on any error.
 - **`closeissue` answers 200 for a comment over 512 characters, but the issue stays open** ([sco-bug-reports#45](https://github.com/intersystems-community/sco-bug-reports/issues/45)). The application reads the issue back before it believes the answer.
