@@ -1,0 +1,11 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+  "metadata": {
+    "type": "SemanticModel",
+    "displayName": "Humidity Guard"
+  },
+  "config": {
+    "version": "2.0",
+    "logicalId": "dacd1f67-5eb2-5489-a2a7-9be0209a97c7"
+  }
+}

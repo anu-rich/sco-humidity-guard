@@ -1,0 +1,149 @@
+/// Issues read from SCO's own Data API (GET /api/SC/scdata/v1/issues): SCO raises one per damp window from the Business KPI
+/// HGuardDampWindowAhead, asks the shift lead, and closes it.
+table 'SCO issues'
+	lineageTag: 968a12a7-b388-5a83-b244-3cd5b2d9d680
+
+	measure 'Open SCO issues' = COALESCE ( CALCULATE ( COUNTROWS ( 'SCO issues' ), 'SCO issues'[Current] = 1, 'SCO issues'[Status] <> "closed" ), 0 )
+		formatString: #,0
+		lineageTag: 9707283e-70b6-52fa-bfae-10b38ade1f55
+
+	measure 'Closed SCO issues' = COALESCE ( CALCULATE ( COUNTROWS ( 'SCO issues' ), 'SCO issues'[Current] = 1, 'SCO issues'[Status] = "closed" ), 0 )
+		formatString: #,0
+		lineageTag: 0d1f594f-3932-5f44-8932-3d822e624cb2
+
+	measure Resolution = COALESCE ( CONCATENATEX ( FILTER ( 'SCO issues', 'SCO issues'[Current] = 1 && 'SCO issues'[Status] = "closed" ), COALESCE ( 'SCO issues'[Note], "closed by " & 'SCO issues'[Closed by] ), "; " ), "" )
+		isHidden
+		lineageTag: e66212a1-6cb5-56c4-b924-38b9058a2aff
+
+	measure 'Card issue' = IF ( [Open SCO issues] > 0, "Open", IF ( [Closed SCO issues] > 0, "Closed", "None" ) )
+		isHidden
+		lineageTag: b1ec4ff5-e495-5d94-9a58-87f4c93bc2a2
+
+	measure 'Note issue' = IF ( [Open SCO issues] > 0, "SCO waits for the shift lead's answer", IF ( [Closed SCO issues] > 0, "by " & CONCATENATEX ( FILTER ( 'SCO issues', 'SCO issues'[Current] = 1 ), 'SCO issues'[Closed by], ", " ), "SCO has raised none yet" ) )
+		isHidden
+		lineageTag: 7dc1a266-ccb4-5285-9a5d-441fbc2cd9c1
+
+	/// uid of the issue in SCO.
+	column Issue
+		dataType: string
+		isKey
+		lineageTag: 8e73f3b3-dce5-5b2f-b758-e7a941b97e63
+		summarizeBy: none
+		sourceColumn: Issue
+
+		annotation SummarizationSetBy = User
+
+	/// The Business KPI or the part of the application that raised it.
+	column 'Raised by'
+		dataType: string
+		lineageTag: c8a4cd65-d147-5723-9760-67a5788aa785
+		summarizeBy: none
+		sourceColumn: Raised by
+
+		annotation SummarizationSetBy = User
+
+	column Status
+		dataType: string
+		lineageTag: 93193040-e3c4-5064-b4bc-c541dde766fa
+		summarizeBy: none
+		sourceColumn: Status
+
+		annotation SummarizationSetBy = User
+
+	column Severity
+		dataType: int64
+		formatString: #,0
+		lineageTag: 2e822e9b-11a3-5241-affe-9415551f09fb
+		summarizeBy: none
+		sourceColumn: Severity
+
+		annotation SummarizationSetBy = User
+
+	/// How SCO closed it.
+	column 'Closed by'
+		dataType: string
+		lineageTag: 4a99c4a1-4b97-5f51-92c3-409dcea778b5
+		summarizeBy: none
+		sourceColumn: Closed by
+
+		annotation SummarizationSetBy = User
+
+	/// The shift lead's comment.
+	column Note
+		dataType: string
+		lineageTag: 0c1403bc-b073-5481-8184-8a542929806c
+		summarizeBy: none
+		sourceColumn: Note
+
+		annotation SummarizationSetBy = User
+
+	column 'Issue text'
+		dataType: string
+		lineageTag: 0bc546cd-4f0e-50ae-8900-3426f2439533
+		summarizeBy: none
+		sourceColumn: Issue text
+
+		annotation SummarizationSetBy = User
+
+	/// The damp window the issue is about.
+	column Window
+		dataType: string
+		isHidden
+		lineageTag: c43ffe0b-3960-54cc-afd9-407d0e2f33eb
+		summarizeBy: none
+		sourceColumn: Window
+
+		annotation SummarizationSetBy = User
+
+	/// When SCO raised it, UTC.
+	column 'Raised at'
+		dataType: dateTime
+		isHidden
+		formatString: d mmm yyyy hh:nn
+		lineageTag: 6f4c7958-f713-57f1-87c9-8f119b7fabc6
+		summarizeBy: none
+		sourceColumn: Raised at
+
+		annotation SummarizationSetBy = User
+
+	/// 1 for the issue of the damp window ahead, or for the latest one when none is ahead.
+	column Current =
+			VAR ahead = MAX ( Snapshot[Window] )
+			RETURN
+			    IF ( IF ( ISBLANK ( ahead ) || ahead = "", 'SCO issues'[Raised at] = MAX ( 'SCO issues'[Raised at] ), 'SCO issues'[Window] = ahead ), 1, 0 )
+		dataType: int64
+		isHidden
+		formatString: #,0
+		lineageTag: b8535c78-b266-5108-bddf-cc590b9c5427
+		summarizeBy: none
+
+		annotation SummarizationSetBy = User
+
+	partition 'SCO issues' = m
+		mode: import
+		source =
+				let
+				    ToTime = (t) => if t = null or t = "" then null else DateTimeZone.RemoveZone(DateTimeZone.FromText(t, [Culture = "en-US"])),
+				    Page = (number) => GetJson("api/SC/scdata/v1/issues", [pageSize = "1000", pageIndex = Text.From(number)]),
+				    Pages = List.Generate(() => 0, each not List.IsEmpty(Page(_)), each _ + 1, Page),
+				    How = [bpl = "the decision of the shift lead", noLongerValid = "itself: the damp air had passed", manual = "a person"],
+				    Rows = List.Transform(List.Combine(Pages), (i) =>
+				        let
+				            field = (name) => Record.FieldOrDefault(i, name, null)
+				        in
+				            [
+				                Issue = i[uid],
+				                #"Raised by" = field("triggerObjectId"),
+				                Status = i[status],
+				                Severity = field("severity"),
+				                #"Closed by" = if field("resolutionType") = null then null else Record.FieldOrDefault(How, field("resolutionType"), field("resolutionType")),
+				                Note = field("resolutionNote"),
+				                #"Issue text" = i[description],
+				                Window = field("impactedObjectId"),
+				                #"Raised at" = ToTime(field("recordCreatedTime"))
+				            ]),
+				    Result = Table.FromRecords(Rows, type table [Issue = text, #"Raised by" = text, Status = text, Severity = Int64.Type, #"Closed by" = text, Note = text, #"Issue text" = text, Window = text, #"Raised at" = datetime])
+				in
+				    Result
+
+	annotation PBI_ResultType = Table

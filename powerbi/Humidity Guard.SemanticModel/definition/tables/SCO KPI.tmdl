@@ -1,0 +1,25 @@
+/// The Business KPI HGuardDampHoursAhead as SCO computes it: damp hours in the next 24
+/// (GET /api/SC/scbi/v1/kpi/values/HGuardDampHoursAhead).
+table 'SCO KPI'
+	isHidden
+	lineageTag: 29a7f46a-eb64-5f76-9a8b-ddb6b8b86fb2
+
+	column 'Damp hours ahead'
+		dataType: int64
+		formatString: #,0
+		lineageTag: d494faa4-3d14-5f79-992c-774070782b57
+		summarizeBy: none
+		sourceColumn: Damp hours ahead
+
+		annotation SummarizationSetBy = User
+
+	partition 'SCO KPI' = m
+		mode: import
+		source =
+				let
+				    Values = GetJson("api/SC/scbi/v1/kpi/values/HGuardDampHoursAhead")[values],
+				    Result = Table.FromRecords(List.Transform(Values, each [#"Damp hours ahead" = [value]]), type table [#"Damp hours ahead" = Int64.Type])
+				in
+				    Result
+
+	annotation PBI_ResultType = Table

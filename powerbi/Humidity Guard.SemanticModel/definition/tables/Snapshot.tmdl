@@ -1,0 +1,175 @@
+/// One row: the moment of the story, the damp window, and where and when the data was read.
+table Snapshot
+	lineageTag: 364e787b-64e5-5fc0-8452-7c7c1c563115
+
+	measure 'Now text' = FORMAT ( MAX ( Snapshot[Now] ), "dddd, d mmmm, hh:nn" )
+		isHidden
+		lineageTag: d4b30c88-43dc-5efa-b827-fd079e8aab1c
+
+	/// Free places in the climate room.
+	measure 'Climate places free' = SUM ( Snapshot[Free places] )
+		formatString: #,0
+		lineageTag: e1316a60-56f7-59c1-ac4a-dc6db7faa4c0
+
+	measure 'Note climate' = "of " & FORMAT ( COALESCE ( CALCULATE ( SUM ( Zones[Places] ), Zones[Climate room] = "Yes" ), 0 ), "#,0" ) & " places"
+		isHidden
+		lineageTag: 52a41bfb-3c67-57ca-b282-ae81a93aea25
+
+	measure 'Window text' =
+			IF (
+			    ISBLANK ( MAX ( Snapshot[Damp from] ) ),
+			    "no damp window",
+			    FORMAT ( MAX ( Snapshot[Damp from] ), "ddd hh:nn" ) & " to " & FORMAT ( MAX ( Snapshot[Damp until] ), "ddd hh:nn" )
+			)
+		isHidden
+		lineageTag: 06352841-e555-5a24-abdd-540f8a428905
+
+	/// Where the figures come from; the damp hours of the next 24 in SCO's Business KPI and in the readings, and those of the whole damp window.
+	measure 'Source line' =
+			VAR sco = COALESCE ( SUM ( 'SCO KPI'[Damp hours ahead] ), 0 )
+			VAR here = COALESCE ( CALCULATE ( COUNTROWS ( Readings ), REMOVEFILTERS (), Readings[Place] = "Outdoors", Readings[Humidity] >= 85, Readings[Hour ahead] = 1 ), 0 )
+			VAR spell = SUM ( Snapshot[Damp hours] )
+			RETURN
+			    "Source: SCO REST API at " & MAX ( Snapshot[Address] ) & ", read " & FORMAT ( MAX ( Snapshot[Read at] ), "d mmm yyyy hh:nn" )
+			        & " UTC. Damp hours in the next 24 hours: " & sco & " in SCO's Business KPI HGuardDampHoursAhead, " & here & " in these readings; "
+			        & IF ( spell > 0, "the whole damp window has " & spell & ".", "no damp window is forecast." )
+		lineageTag: 681690ce-fd5a-5de7-a548-1c9ff5167a86
+
+	/// The application's clock, local time of the warehouse.
+	column Now
+		dataType: dateTime
+		formatString: d mmm yyyy hh:nn
+		lineageTag: 43c0dc6f-88ac-5d58-b987-cd870640d125
+		summarizeBy: none
+		sourceColumn: Now
+
+		annotation SummarizationSetBy = User
+
+	column 'Hours from UTC'
+		dataType: int64
+		isHidden
+		formatString: #,0
+		lineageTag: 6854ada9-b963-51f2-83d6-b1aada941f9b
+		summarizeBy: none
+		sourceColumn: Hours from UTC
+
+		annotation SummarizationSetBy = User
+
+	/// Start of the damp window, local time.
+	column 'Damp from'
+		dataType: dateTime
+		formatString: d mmm yyyy hh:nn
+		lineageTag: 24114361-bba4-57d0-aa76-75726af60172
+		summarizeBy: none
+		sourceColumn: Damp from
+
+		annotation SummarizationSetBy = User
+
+	/// End of the damp window, local time.
+	column 'Damp until'
+		dataType: dateTime
+		formatString: d mmm yyyy hh:nn
+		lineageTag: 4ae888a1-84df-5bdc-83d7-f93d0fe72143
+		summarizeBy: none
+		sourceColumn: Damp until
+
+		annotation SummarizationSetBy = User
+
+	column 'Damp hours'
+		dataType: int64
+		isHidden
+		formatString: #,0
+		lineageTag: b6242838-83e3-514b-8838-4f7d0a472710
+		summarizeBy: none
+		sourceColumn: Damp hours
+
+		annotation SummarizationSetBy = User
+
+	/// uid of the damp window under way or next; empty when none is ahead.
+	column Window
+		dataType: string
+		isHidden
+		lineageTag: 14e426cd-db69-57dd-9ad5-cfbeb1642251
+		summarizeBy: none
+		sourceColumn: Window
+
+		annotation SummarizationSetBy = User
+
+	column 'Peak outdoors'
+		dataType: int64
+		isHidden
+		formatString: #,0
+		lineageTag: e666e3cf-1613-5813-858d-64fb10376a47
+		summarizeBy: none
+		sourceColumn: Peak outdoors
+
+		annotation SummarizationSetBy = User
+
+	column Warehouse
+		dataType: string
+		lineageTag: 0b14b3e6-52cd-5ccd-8b0f-f6c82a2b7ad9
+		summarizeBy: none
+		sourceColumn: Warehouse
+
+		annotation SummarizationSetBy = User
+
+	/// Free places in the climate room.
+	column 'Free places'
+		dataType: int64
+		isHidden
+		formatString: #,0
+		lineageTag: e3ff7264-5866-592f-ad3e-f0d9f9b774b9
+		summarizeBy: none
+		sourceColumn: Free places
+
+		annotation SummarizationSetBy = User
+
+	/// The server the data came from.
+	column Address
+		dataType: string
+		lineageTag: a0ccc754-899b-5e5a-95f8-6345195bf84a
+		summarizeBy: none
+		sourceColumn: Address
+
+		annotation SummarizationSetBy = User
+
+	/// Time of the last refresh, UTC.
+	column 'Read at'
+		dataType: dateTime
+		formatString: d mmm yyyy hh:nn
+		lineageTag: 706599df-f92e-5061-ba71-d0c9bfc2099d
+		summarizeBy: none
+		sourceColumn: Read at
+
+		annotation SummarizationSetBy = User
+
+	partition Snapshot = m
+		mode: import
+		source =
+				let
+				    ToTime = (t) => if t = null or t = "" then null else DateTimeZone.RemoveZone(DateTimeZone.FromText(t, [Culture = "en-US"])),
+				    A = #"Humidity answer",
+				    UtcNow = ToTime(A[clock][now]),
+				    // the answer gives the clock in UTC and as local text ("Mon 14 Dec 06:00"): the difference is the zone of the warehouse
+				    Shift = Number.Mod(Number.From(Text.Start(Text.End(A[clock][local], 5), 2)) - Time.Hour(UtcNow) + 12, 24) - 12,
+				    Local = (t) => if ToTime(t) = null then null else ToTime(t) + #duration(0, Shift, 0, 0),
+				    // without a damp window ahead the answer has no start, end, hours and peak
+				    OfWindow = (field) => if A[window] = null then null else Record.FieldOrDefault(A[window], field, null),
+				    Row = [
+				        Now = Local(A[clock][now]),
+				        #"Hours from UTC" = Shift,
+				        #"Damp from" = Local(OfWindow("start")),
+				        #"Damp until" = Local(OfWindow("end")),
+				        #"Damp hours" = OfWindow("hours") ?? 0,
+				        Window = OfWindow("uid"),
+				        #"Peak outdoors" = OfWindow("peak"),
+				        Warehouse = A[site][name] & ", " & A[site][city],
+				        #"Free places" = List.Sum(List.Transform(List.Select(A[zones], each [climateControlled] = 1), each [free])),
+				        Address = #"SCO address",
+				        #"Read at" = DateTimeZone.RemoveZone(DateTimeZone.FixedUtcNow())
+				    ],
+				    Result = Table.FromRecords({Row}, type table [Now = datetime, #"Hours from UTC" = Int64.Type, #"Damp from" = datetime, #"Damp until" = datetime, #"Damp hours" = Int64.Type, Window = text, #"Peak outdoors" = Int64.Type, Warehouse = text, #"Free places" = Int64.Type, Address = text, #"Read at" = datetime])
+				in
+				    Result
+
+	annotation PBI_ResultType = Table

@@ -1,0 +1,72 @@
+/// The custom object HumidityWindow, read from SCO's own Data API (GET /api/SC/scdata/v1/humiditywindows): one record per damp spell.
+/// SCO raises its issue on this record.
+table 'Damp windows'
+	lineageTag: 5380e2b5-69b8-5d83-91de-e47659cb4e01
+
+	column Window
+		dataType: string
+		isHidden
+		lineageTag: 8bce73b2-59ac-559c-915b-5a0e365394cd
+		summarizeBy: none
+		sourceColumn: Window
+
+		annotation SummarizationSetBy = User
+
+	column 'Start UTC'
+		dataType: dateTime
+		isHidden
+		formatString: d mmm yyyy hh:nn
+		lineageTag: 791a3bd8-73d9-5a9e-bf34-58170804a37f
+		summarizeBy: none
+		sourceColumn: Start UTC
+
+		annotation SummarizationSetBy = User
+
+	column Hours
+		dataType: int64
+		formatString: #,0
+		lineageTag: 62024cc2-c217-5dc9-8fee-2619c2fb2dbb
+		summarizeBy: none
+		sourceColumn: Hours
+
+		annotation SummarizationSetBy = User
+
+	column Peak
+		dataType: int64
+		formatString: #,0
+		lineageTag: 3e94bd77-7014-5393-86d3-24edfc183f0f
+		summarizeBy: none
+		sourceColumn: Peak
+
+		annotation SummarizationSetBy = User
+
+	column Status
+		dataType: string
+		lineageTag: b1ea9d68-b756-55ff-9ccc-3891515a7870
+		summarizeBy: none
+		sourceColumn: Status
+
+		annotation SummarizationSetBy = User
+
+	column Source
+		dataType: string
+		lineageTag: 82ce4797-5666-5c58-8a33-97ac737e0f30
+		summarizeBy: none
+		sourceColumn: Source
+
+		annotation SummarizationSetBy = User
+
+	partition 'Damp windows' = m
+		mode: import
+		source =
+				let
+				    ToTime = (t) => if t = null or t = "" then null else DateTimeZone.RemoveZone(DateTimeZone.FromText(t, [Culture = "en-US"])),
+				    Page = (number) => GetJson("api/SC/scdata/v1/humiditywindows", [pageSize = "1000", pageIndex = Text.From(number)]),
+				    Pages = List.Generate(() => 0, each not List.IsEmpty(Page(_)), each _ + 1, Page),
+				    Rows = List.Transform(List.Combine(Pages), (w) => [
+				        Window = w[uid], #"Start UTC" = ToTime(w[windowStart]), Hours = w[hours], Peak = w[peakRelativeHumidity], Status = w[status], Source = w[source]]),
+				    Result = Table.FromRecords(Rows, type table [Window = text, #"Start UTC" = datetime, Hours = Int64.Type, Peak = Int64.Type, Status = text, Source = text])
+				in
+				    Result
+
+	annotation PBI_ResultType = Table

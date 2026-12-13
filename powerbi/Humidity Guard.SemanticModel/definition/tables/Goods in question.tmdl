@@ -1,0 +1,121 @@
+/// What is at risk now and what has been moved already, in one list. Built from At risk and Changes.
+table 'Goods in question'
+	lineageTag: 21a81b45-4d58-58cf-81d6-d9ab439b9d23
+
+	measure 'State colour' = IF ( SELECTEDVALUE ( 'Goods in question'[State] ) = "At risk", "#B3261E", "#1D7A3E" )
+		isHidden
+		lineageTag: 5902b9d8-7b54-5aaa-b603-582051764b46
+
+	/// At risk: nobody has decided yet. Moved: a change of the field history.
+	column State
+		dataType: string
+		isNameInferred
+		isDataTypeInferred
+		lineageTag: aa90ae56-7a77-5772-bb16-dd3cd93c108f
+		summarizeBy: none
+		sourceColumn: [State]
+
+		annotation SummarizationSetBy = User
+
+	column Goods
+		dataType: string
+		isNameInferred
+		isDataTypeInferred
+		lineageTag: ea9c787d-4ce3-5fa3-9a06-e52f158fcbeb
+		summarizeBy: none
+		sourceColumn: [Goods]
+
+		annotation SummarizationSetBy = User
+
+	column What
+		dataType: string
+		isNameInferred
+		isDataTypeInferred
+		lineageTag: 1f044d61-180a-55e5-ab2a-a61b2faa06de
+		summarizeBy: none
+		sourceColumn: [What]
+
+		annotation SummarizationSetBy = User
+
+	column From
+		dataType: string
+		isNameInferred
+		isDataTypeInferred
+		lineageTag: efc8d945-ed2b-5cde-8720-b604bc903d6a
+		summarizeBy: none
+		sourceColumn: [From]
+
+		annotation SummarizationSetBy = User
+
+	column To
+		dataType: string
+		isNameInferred
+		isDataTypeInferred
+		lineageTag: 9ce2eede-06d4-5682-a314-20c25c440fb1
+		summarizeBy: none
+		sourceColumn: [To]
+
+		annotation SummarizationSetBy = User
+
+	/// When the air reaches the limit, or when the goods were moved (local time).
+	column When
+		dataType: dateTime
+		isNameInferred
+		isDataTypeInferred
+		formatString: ddd hh:nn
+		lineageTag: 6e1696b1-467f-5d76-8fa3-b3976c57594a
+		summarizeBy: none
+		sourceColumn: [When]
+
+		annotation SummarizationSetBy = User
+
+	column Decision
+		dataType: string
+		isNameInferred
+		isDataTypeInferred
+		lineageTag: 3c472e61-4441-55c0-8d1b-585f2ca83818
+		summarizeBy: none
+		sourceColumn: [Decision]
+
+		annotation SummarizationSetBy = User
+
+	column 'Zone ID'
+		dataType: string
+		isNameInferred
+		isDataTypeInferred
+		isHidden
+		lineageTag: d4e30570-0401-5e68-9d6f-bb791202c652
+		summarizeBy: none
+		sourceColumn: [Zone ID]
+
+		annotation SummarizationSetBy = User
+
+	partition 'Goods in question' = calculated
+		mode: import
+		source =
+				VAR shift = MAX ( Snapshot[Hours from UTC] ) / 24
+				RETURN
+				    UNION (
+				        SELECTCOLUMNS (
+				            'At risk',
+				            "State", "At risk",
+				            "Goods", 'At risk'[Goods],
+				            "What", 'At risk'[What],
+				            "From", 'At risk'[Zone ID],
+				            "To", "",
+				            "When", 'At risk'[Reaches it] + shift,
+				            "Decision", "",
+				            "Zone ID", 'At risk'[Zone ID]
+				        ),
+				        SELECTCOLUMNS (
+				            Changes,
+				            "State", "Moved",
+				            "Goods", Changes[Goods],
+				            "What", LEFT ( Changes[What], SEARCH ( " from ", Changes[What] & " from " ) - 1 ),
+				            "From", Changes[Moved from],
+				            "To", Changes[Moved to],
+				            "When", Changes[UTC] + shift,
+				            "Decision", COALESCE ( Changes[Decision], "" ),
+				            "Zone ID", Changes[Zone ID]
+				        )
+				    )

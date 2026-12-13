@@ -1,0 +1,91 @@
+name: powerbi
+
+# Checks the report in powerbi/ with Power BI Desktop itself.
+#   install  installs the application exactly as the README says and records the answers of its REST API three times:
+#            after 'Start again', on Sunday, 22:00, when SCO has opened its issue, and on Monday, 06:00, after the decision;
+#   report   installs Power BI Desktop from Microsoft on a Windows machine, refreshes the report from those answers (served at
+#            http://localhost:52773 behind the same login, because a Windows machine of GitHub Actions cannot run Linux containers)
+#            and, when the online demo runs this version, from the demo; compares every figure with the REST API, saves the .pbix,
+#            opens that file again, clicks through the pages and takes the pictures.
+# What is compared and clicked: .github/powerbi/report.py. The pictures and the .pbix are in the artifact "powerbi".
+on:
+  push:
+    branches: [main, powerbi]
+    paths:
+      - 'powerbi/**'
+      - '!powerbi/README.md'
+      - '!powerbi/docs/**'
+      - '!powerbi/*.pbix'
+      - '.github/powerbi/**'
+      - '.github/workflows/powerbi.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: powerbi-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  SCO_USER: superuser      # the Community Edition's default login, as in the README
+  SCO_PASSWORD: SYS
+
+jobs:
+  install:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install, exactly as the README says
+        run: bash .github/scripts/readme-steps.sh install
+
+      - name: Record the answers of the REST API
+        run: python3 .github/powerbi/record.py http://localhost:52773 answers.json
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: answers
+          path: answers*.json
+          retention-days: 30
+
+  report:
+    needs: install
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: answers
+          path: ${{ runner.temp }}/answers
+
+      - name: Install Power BI Desktop from Microsoft
+        shell: pwsh
+        run: .github/powerbi/install.ps1
+
+      - name: Python packages that drive the program
+        run: python -m pip install --quiet --disable-pip-version-check playwright==1.66.0 pywinauto==0.6.9 pillow==13.0.0
+
+      - name: Refresh from the installation, compare, save, open again, click through
+        run: python -X utf8 -u .github/powerbi/run.py install powerbi "${{ runner.temp }}/powerbi/install" "${{ runner.temp }}/answers/answers.json"
+
+      - name: The same from the online demo, when it runs this version
+        shell: pwsh
+        run: |
+          $here = ([xml](Get-Content module.xml)).Export.Document.Module.Version
+          $demo = try { (Invoke-RestMethod 'https://humidity-guard.developer.iris-cloud.app/hguard/api/v1/health' -TimeoutSec 60).version } catch { 'nothing' }
+          if ($demo -ne $here) { Write-Host "::notice::The online demo answers $demo, this is ${here}: the report was not refreshed from the demo."; exit 0 }
+          python -X utf8 -u .github/powerbi/run.py demo powerbi "${{ runner.temp }}/powerbi/demo"
+
+      - name: Upload the pictures, the .pbix and the results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: powerbi
+          path: ${{ runner.temp }}/powerbi
+          retention-days: 30

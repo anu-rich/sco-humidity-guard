@@ -1,0 +1,99 @@
+/// Where every lot stands now: the last entry of its field history. The limit is the product's, from the same history.
+table Lots
+	lineageTag: 11399c60-acfa-5269-8e62-d34963e44d78
+
+	/// Lots whose last recorded zone this is.
+	measure 'Lots by field history' = COUNTROWS ( Lots )
+		formatString: #,0
+		lineageTag: ff7fa206-8e9e-5b0a-b903-801b18f037d9
+
+	/// Lots that stand in a zone whose air reaches the product's limit in the damp window.
+	measure 'Lots over their limit' = COUNTROWS ( FILTER ( Lots, RELATED ( Zones[Peak] ) >= Lots[Limit] ) )
+		formatString: #,0
+		lineageTag: 298abf39-7221-59fd-b0b2-154a4cb2aaa4
+
+	measure 'Card lots over' = IF ( NOT ISEMPTY ( Zones ), COALESCE ( [Lots over their limit], 0 ) )
+		formatString: #,0
+		isHidden
+		lineageTag: 8be2798c-bfc4-5268-961a-98e27eb6d5a9
+
+	measure 'Lots over colour' = IF ( COALESCE ( [Lots over their limit], 0 ) > 0, "#B3261E", "#1D7A3E" )
+		isHidden
+		lineageTag: f260811a-0adf-50af-89a8-e30d7abe8015
+
+	measure 'Note lots over' = "of " & FORMAT ( COALESCE ( [Lots by field history], 0 ), "#,0" ) & " lots, by their field history"
+		isHidden
+		lineageTag: 7fd4e256-a291-55ca-81d2-3c8fcbb819f7
+
+	measure 'Limit colour' = IF ( MAX ( Zones[Peak] ) >= SELECTEDVALUE ( Lots[Limit] ), "#B3261E", "#18202C" )
+		isHidden
+		lineageTag: c70ff68b-bd00-5919-8483-234554a2ccdb
+
+	/// First 8 characters of SCO's uid.
+	column Lot
+		dataType: string
+		lineageTag: 58dd7aff-7848-5ffe-a480-7d4d4cb82889
+		summarizeBy: none
+		sourceColumn: Lot
+
+		annotation SummarizationSetBy = User
+
+	column Goods
+		dataType: string
+		lineageTag: f4387ae3-0b93-5e3a-b887-e4741b0773c0
+		summarizeBy: none
+		sourceColumn: Goods
+
+		annotation SummarizationSetBy = User
+
+	/// The zone it stands in.
+	column 'Zone ID'
+		dataType: string
+		lineageTag: 41c1935f-60bc-51af-9d5f-485a5d404bbd
+		summarizeBy: none
+		sourceColumn: Zone ID
+
+		annotation SummarizationSetBy = User
+
+	/// Highest humidity the product stands, percent.
+	column Limit
+		dataType: int64
+		formatString: #,0
+		lineageTag: 739e63b4-c04f-592d-a8bd-aaa70c9b3303
+		summarizeBy: none
+		sourceColumn: Limit
+
+		annotation SummarizationSetBy = User
+
+	/// Whether it has been moved since the start.
+	column Moved
+		dataType: string
+		lineageTag: 566ab47a-8f62-57ee-8e7c-795876b21685
+		summarizeBy: none
+		sourceColumn: Moved
+
+		annotation SummarizationSetBy = User
+
+	partition Lots = m
+		mode: import
+		source =
+				let
+				    Newest = (entries) => List.Distinct(List.Sort(entries, (a, b) => Value.Compare(Number.From(b[id]), Number.From(a[id]))), each [uid]),
+				    Known = Newest(#"Limit history"),
+				    Limits = Record.FromList(List.Transform(Known, each Number.From([to])), List.Transform(Known, each [record])),
+				    Rows = List.Transform(Newest(#"Zone history"), (e) =>
+				        let
+				            goods = Text.BeforeDelimiter(e[record], ", lot ")
+				        in
+				            [
+				                Lot = Text.Start(e[uid], 8),
+				                Goods = goods,
+				                #"Zone ID" = e[to],
+				                Limit = Record.FieldOrDefault(Limits, goods, null),
+				                Moved = if e[channel] = "Setup" or e[channel] = "Replay reset" then "" else "Moved"
+				            ]),
+				    Result = Table.FromRecords(Rows, type table [Lot = text, Goods = text, #"Zone ID" = text, Limit = Int64.Type, Moved = text])
+				in
+				    Result
+
+	annotation PBI_ResultType = Table

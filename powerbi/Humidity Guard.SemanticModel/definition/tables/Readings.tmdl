@@ -1,0 +1,167 @@
+/// Humidity by hour, outdoors and modelled for every zone: the custom object HumidityReading, read from SCO's own Data API
+/// (GET /api/SC/scdata/v1/humidityreadings).
+table Readings
+	lineageTag: 3d046611-609e-5776-9272-cb96a5e7d72e
+
+	/// Percent; the average when several hours or places are chosen.
+	measure 'Relative humidity' = AVERAGE ( Readings[Humidity] )
+		formatString: #,0.0
+		lineageTag: 069cc8cf-5a16-522e-8df3-6afd91785bb0
+
+	measure 'Humidity outdoors' = CALCULATE ( AVERAGE ( Readings[Humidity] ), REMOVEFILTERS ( Zones ), REMOVEFILTERS ( Readings[Place], Readings[Place order], Readings[Zone ID] ), Readings[Place] = "Outdoors" )
+		formatString: #,0.0
+		lineageTag: 3e1f22ae-21dd-57ab-bd86-a1efcfa6a591
+
+	measure 'Humidity in the zone' = CALCULATE ( AVERAGE ( Readings[Humidity] ), KEEPFILTERS ( Readings[Place] <> "Outdoors" ) )
+		formatString: #,0.0
+		lineageTag: 08f633a3-63fe-5c57-8469-1c8d1a91ac86
+
+	/// Hours of the damp window in which the air of the zone reaches the limit of cookies.
+	measure 'Hours at 60 % or more' = CALCULATE ( COUNTROWS ( Readings ), KEEPFILTERS ( Readings[Humidity] >= 60 ), KEEPFILTERS ( Readings[Place] <> "Outdoors" ), KEEPFILTERS ( Readings[In the window] = 1 ) )
+		formatString: #,0
+		lineageTag: 59d232fc-289c-5281-8edf-8386e571bc9b
+
+	measure 'Note zone hours' =
+			IF (
+			    ISBLANK ( MAX ( Zones[Peak] ) ),
+			    "no damp window is forecast",
+			    "percent; " & COALESCE ( [Hours at 60 % or more], 0 ) & " hours at 60 or more"
+			)
+		isHidden
+		lineageTag: 1aef5cb5-ace2-5948-ab62-f9962e3c1e10
+
+	/// Hours of the damp window: 85 percent or more outdoors.
+	measure 'Damp hours outdoors' = SUM ( Snapshot[Damp hours] )
+		formatString: #,0
+		lineageTag: 39a97caf-1fb7-5acf-9d5a-9125c79be20c
+
+	measure 'Note damp' =
+			IF (
+			    ISBLANK ( MAX ( Snapshot[Damp from] ) ),
+			    "no damp window is forecast",
+			    [Window text] & ", peak " & FORMAT ( SUM ( Snapshot[Peak outdoors] ), "0" ) & " %"
+			)
+		isHidden
+		lineageTag: bc68eebc-912a-5e58-b64d-c37c44d64e87
+
+	column 'Zone ID'
+		dataType: string
+		isHidden
+		lineageTag: 5984eaa6-e002-557f-a9d3-ca309f3ac3d5
+		summarizeBy: none
+		sourceColumn: Zone ID
+
+		annotation SummarizationSetBy = User
+
+	/// Outdoors or the zone.
+	column Place
+		dataType: string
+		lineageTag: b30af55d-3a04-526c-807d-cad19a763e87
+		summarizeBy: none
+		sourceColumn: Place
+		sortByColumn: 'Place order'
+
+		annotation SummarizationSetBy = User
+
+	column 'Place order'
+		dataType: int64
+		isHidden
+		formatString: #,0
+		lineageTag: e505eb59-367c-51d3-9cc6-3927ca26a212
+		summarizeBy: none
+		sourceColumn: Place order
+
+		annotation SummarizationSetBy = User
+
+	column UTC
+		dataType: dateTime
+		isHidden
+		formatString: d mmm yyyy hh:nn
+		lineageTag: 0014bae1-f056-50bf-8dca-907ea103d644
+		summarizeBy: none
+		sourceColumn: UTC
+
+		annotation SummarizationSetBy = User
+
+	/// Relative humidity, percent.
+	column Humidity
+		dataType: double
+		isHidden
+		formatString: #,0.0
+		lineageTag: b3d73a64-8da4-5db6-8536-83dfbb40dcea
+		summarizeBy: none
+		sourceColumn: Humidity
+
+		annotation SummarizationSetBy = User
+
+	/// Observed or forecast outdoors, modelled in the zones.
+	column Kind
+		dataType: string
+		lineageTag: e5819f78-92c6-5789-b770-25d49029f10c
+		summarizeBy: none
+		sourceColumn: Kind
+
+		annotation SummarizationSetBy = User
+
+	/// Local time of the warehouse.
+	column Hour = Readings[UTC] + MAX ( Snapshot[Hours from UTC] ) / 24
+		dataType: dateTime
+		formatString: ddd hh:nn
+		lineageTag: 1339ff94-b228-59a0-8df4-b5bf22bff789
+		summarizeBy: none
+
+		annotation SummarizationSetBy = User
+
+	/// 1 for the next 24 hours.
+	column 'Hour ahead' =
+			VAR now = MAX ( Snapshot[Now] )
+			VAR hours = ROUND ( ( Readings[UTC] + MAX ( Snapshot[Hours from UTC] ) / 24 - now ) * 24, 2 )
+			RETURN
+			    IF ( hours >= 0 && hours < 24, 1, 0 )
+		dataType: int64
+		isHidden
+		formatString: #,0
+		lineageTag: 90afe55b-2a77-56e7-a8a4-ce8866e82caf
+		summarizeBy: none
+
+		annotation SummarizationSetBy = User
+
+	/// 1 for the hours of the damp window.
+	column 'In the window' =
+			VAR t = Readings[UTC] + MAX ( Snapshot[Hours from UTC] ) / 24
+			RETURN
+			    IF ( ROUND ( ( t - MAX ( Snapshot[Damp from] ) ) * 24, 2 ) >= 0 && ROUND ( ( MAX ( Snapshot[Damp until] ) - t ) * 24, 2 ) > 0, 1, 0 )
+		dataType: int64
+		isHidden
+		formatString: #,0
+		lineageTag: ccc3f761-82ed-54bd-80f1-c1d7e83dd872
+		summarizeBy: none
+
+		annotation SummarizationSetBy = User
+
+	partition Readings = m
+		mode: import
+		source =
+				let
+				    ToTime = (t) => if t = null or t = "" then null else DateTimeZone.RemoveZone(DateTimeZone.FromText(t, [Culture = "en-US"])),
+				    Page = (number) => GetJson("api/SC/scdata/v1/humidityreadings", [pageSize = "1000", pageIndex = Text.From(number)]),
+				    Pages = List.Generate(() => 0, each not List.IsEmpty(Page(_)), each _ + 1, Page),
+				    Order = {"Outdoors", "D1", "D2", "A", "B", "C"},
+				    Rows = List.Transform(List.Combine(Pages), (r) =>
+				        let
+				            zone = Record.FieldOrDefault(r, "zoneId", null),
+				            place = if zone = null or zone = "" then "Outdoors" else zone
+				        in
+				            [
+				                #"Zone ID" = if place = "Outdoors" then null else zone,
+				                Place = place,
+				                #"Place order" = if List.Contains(Order, place) then List.PositionOf(Order, place) + 1 else 9,
+				                UTC = ToTime(r[observedAt]),
+				                Humidity = r[relativeHumidity],
+				                Kind = r[kind]
+				            ]),
+				    Result = Table.FromRecords(Rows, type table [#"Zone ID" = text, Place = text, #"Place order" = Int64.Type, UTC = datetime, Humidity = number, Kind = text])
+				in
+				    Result
+
+	annotation PBI_ResultType = Table

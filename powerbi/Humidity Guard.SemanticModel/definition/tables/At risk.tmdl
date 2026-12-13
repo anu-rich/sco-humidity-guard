@@ -1,0 +1,112 @@
+/// Lots and deliveries that would stand in air above their limit during the damp window, as the application finds them now.
+table 'At risk'
+	lineageTag: a716422e-d514-5f02-9047-826347c89131
+
+	/// Lots and deliveries at risk now.
+	measure 'Goods at risk' = COALESCE ( COUNTROWS ( 'At risk' ), 0 )
+		formatString: #,0
+		lineageTag: bd5e3bf1-8f93-5c32-a5db-73bb26a356d0
+
+	measure 'Units at risk' = SUM ( 'At risk'[Units] )
+		formatString: #,0
+		lineageTag: b4bf39c0-ca28-58d7-ae6b-d5b08ee1eded
+
+	measure 'At risk colour' = IF ( [Goods at risk] > 0, "#B3261E", "#1D7A3E" )
+		isHidden
+		lineageTag: 0eb0828f-4c3d-5a46-ad25-9d2e67a85394
+
+	measure 'Lots at risk' = COALESCE ( COUNTROWS ( FILTER ( 'At risk', LEFT ( 'At risk'[What], 3 ) = "Lot" ) ), 0 )
+		formatString: #,0
+		lineageTag: 3eaf8d57-2003-5a7c-8f41-ddcbeea852be
+
+	measure 'Deliveries at risk' = COALESCE ( COUNTROWS ( FILTER ( 'At risk', LEFT ( 'At risk'[What], 8 ) = "Delivery" ) ), 0 )
+		formatString: #,0
+		lineageTag: cb8a0eff-400b-5803-9c63-037294d248f6
+
+	measure 'Note at risk' = IF ( [Goods at risk] = 0, "every lot stands in dry enough air", [Lots at risk] & " lots and " & [Deliveries at risk] & " deliveries, " & FORMAT ( [Units at risk], "#,0" ) & " units" )
+		isHidden
+		lineageTag: 5c288264-fb3f-5252-bb17-143225e98736
+
+	column 'Zone ID'
+		dataType: string
+		isHidden
+		lineageTag: 032df537-d2db-58ef-bf9a-601e1629645a
+		summarizeBy: none
+		sourceColumn: Zone ID
+
+		annotation SummarizationSetBy = User
+
+	/// A lot in stock or a delivery on its way.
+	column What
+		dataType: string
+		lineageTag: 7a1a6d1c-2c59-5c08-bfba-5792d0d90f4e
+		summarizeBy: none
+		sourceColumn: What
+
+		annotation SummarizationSetBy = User
+
+	column Goods
+		dataType: string
+		lineageTag: 0f0178ea-1ffe-56a3-aa3a-49936b3c176c
+		summarizeBy: none
+		sourceColumn: Goods
+
+		annotation SummarizationSetBy = User
+
+	column Units
+		dataType: int64
+		isHidden
+		formatString: #,0
+		lineageTag: 7ecc03ed-a40f-5965-be4d-f18145f128f9
+		summarizeBy: none
+		sourceColumn: Units
+
+		annotation SummarizationSetBy = User
+
+	/// Highest humidity the product stands, percent.
+	column Limit
+		dataType: int64
+		formatString: #,0
+		lineageTag: 365d0a5b-0a80-50e8-8ee0-91e8e60ca721
+		summarizeBy: none
+		sourceColumn: Limit
+
+		annotation SummarizationSetBy = User
+
+	/// Hour in which the air reaches the limit, or the delivery arrives, UTC.
+	column 'Reaches it'
+		dataType: dateTime
+		formatString: d mmm yyyy hh:nn
+		lineageTag: 28390d00-219b-5d75-bcc1-2dbf5a3772c3
+		summarizeBy: none
+		sourceColumn: Reaches it
+
+		annotation SummarizationSetBy = User
+
+	/// Supplier of a delivery.
+	column From
+		dataType: string
+		lineageTag: 7d67d60e-220f-57e9-99ff-5088a8fd8245
+		summarizeBy: none
+		sourceColumn: From
+
+		annotation SummarizationSetBy = User
+
+	partition 'At risk' = m
+		mode: import
+		source =
+				let
+				    ToTime = (t) => if t = null or t = "" then null else DateTimeZone.RemoveZone(DateTimeZone.FromText(t, [Culture = "en-US"])),
+				    A = #"Humidity answer"[assessment],
+				    Lots = List.Transform(A[lots], (l) => [
+				        #"Zone ID" = l[zoneId], What = "Lot " & Text.Start(l[uid], 8), Goods = l[productName], Units = l[quantity], Limit = l[criticalRh], #"Reaches it" = ToTime(l[reachesAt]), From = null]),
+				    Peak = (zone) => Record.FieldOrDefault(Record.FieldOrDefault(Record.FieldOrDefault(A, "zonePeaks", []), zone, []), "peak", 0),
+				    // atRisk speaks of the goods-in zone; a delivery that will be received elsewhere is at risk only if that air is too damp as well
+				    Waits = (d) => d[atRisk] = true and (let zone = Record.FieldOrDefault(d, "receivingZone", null) ?? "" in zone = "" or Peak(zone) >= d[criticalRh]),
+				    Deliveries = List.Transform(List.Select(A[deliveries], Waits), (d) => [
+				        #"Zone ID" = d[zoneId], What = "Delivery " & Text.Start(d[shipmentUid], 8), Goods = d[productName], Units = d[quantity], Limit = d[criticalRh], #"Reaches it" = ToTime(d[eta]), From = d[supplierName]]),
+				    Result = Table.FromRecords(Lots & Deliveries, type table [#"Zone ID" = text, What = text, Goods = text, Units = Int64.Type, Limit = Int64.Type, #"Reaches it" = datetime, From = text])
+				in
+				    Result
+
+	annotation PBI_ResultType = Table

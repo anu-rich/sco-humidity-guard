@@ -107,6 +107,12 @@ Sam runs the CrunchCo Distribution Center in Harrisburg, Pennsylvania. The data 
 
 The [online demo](https://humidity-guard.developer.iris-cloud.app/) runs on InterSystems Developer Cloud: one story shared by all visitors, which starts over by itself after 15 quiet minutes. The dashboard, the Workflow inbox and the production are shown there as pictures. The [video](https://youtu.be/EC4HQoL7azI) (3:54) was recorded automatically from the running application, with captions and no voice-over.
 
+## Power BI report
+
+[`powerbi/Humidity Guard.pbix`](powerbi/Humidity%20Guard.pbix) opens with a double click in the free Power BI Desktop (Windows). The data is inside; *Refresh* reads the demo or your own installation again. Click a zone and the page follows; the button at the top right opens its lots. [How to open it, and how it was checked](powerbi/README.md).
+
+![Power BI: the night by hour and zone, what stands where, and the goods that were moved](powerbi/docs/1-the-night.png)
+
 ## Reusable parts
 
 Separate classes and files that you can take into your own SCO code:
@@ -151,7 +157,7 @@ In the Bonus Table template the organizers posted in the comments to the [techno
 | Bonus Title | Proof | Added |
 |---|---|:---:|
 | Build Your Own Dataset | [`data/own/`](data/own/README.md): the warehouse zones (draft factors, capacities, climate room, goods-in lane), the products' sensitivity to humidity, and the position of every lot. The analysis uses all three | + |
-| Business Intelligence Visualization |  |  |
+| Business Intelligence Visualization | [`powerbi/`](powerbi/README.md): an interactive Power BI report on SCO's data, read through SCO's and this application's REST APIs; [`Humidity Guard.pbix`](powerbi/Humidity%20Guard.pbix) opens with a double click, the data is inside; see [Power BI report](#power-bi-report) | + |
 | Embedded Python | [`python/`](python), run inside IRIS by `HGuard.Humidity.Py`, `HGuard.Feed.Health` and `HGuard.Data.Loader`: weather parsing and outlook, indoor model, lots and deliveries at risk, the plan for the climate room, error patterns, dataset mapping | + |
 | Docker Container Usage | [`docker-compose.yml`](docker-compose.yml) (SCO, Web Gateway, weather mock), [`Dockerfile`](Dockerfile); the commands are in [Install](#install), and [Sam's Monday](#sams-monday-in-5-minutes) walks through a warehouse task | + |
 | IPM Package Deployment | `zpm "install sco-humidity-guard"` from the community registry; installed from there into a fresh SCO container and checked ([run 49027273632](https://github.com/anu-rich/sco-humidity-guard/actions/runs/49027273632), version 1.2.0); see [the IPM package](docs/REFERENCE.md#the-ipm-package) | + |
@@ -163,7 +169,7 @@ In the Bonus Table template the organizers posted in the comments to the [techno
 | Second Article on Developer Community |  |  |
 | Video | [Sam's Monday morning on YouTube](https://youtu.be/EC4HQoL7azI), 3:54, recorded from the running application | + |
 
-Total: 23 points (Build Your Own Dataset 3, Embedded Python 3, Docker Container Usage 2, IPM Package Deployment 2, Online Demo 2, Implement an InterSystems Community Idea 4, Find a Bug in Supply Chain Orchestrator 3, Complete the Survey 1, Video 3).
+Total: 26 points (Build Your Own Dataset 3, Business Intelligence Visualization 3, Embedded Python 3, Docker Container Usage 2, IPM Package Deployment 2, Online Demo 2, Implement an InterSystems Community Idea 4, Find a Bug in Supply Chain Orchestrator 3, Complete the Survey 1, Video 3).
 
 ## What went wrong and how it was solved
 

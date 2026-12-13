@@ -1,0 +1,168 @@
+/// The storage zones of the warehouse.
+table Zones
+	lineageTag: dee8f0f0-bf33-5ca8-b17c-f1223fe9d35e
+
+	measure 'Lots in the zone' = SUM ( Zones[Lots stored] )
+		formatString: #,0
+		lineageTag: 4cca56c6-414f-531a-8791-25b34fd0ce8c
+
+	measure 'Units in the zone' = SUM ( Zones[Units stored] )
+		formatString: #,0
+		lineageTag: 58e142c6-f757-5562-b234-e64c1b475e73
+
+	measure 'Places free' = SUM ( Zones[Free] )
+		formatString: #,0
+		lineageTag: 2c886569-4f1b-5cd4-839b-d6ef6180a9c0
+
+	/// Percent, as the application reports it for the damp window.
+	measure 'Highest humidity in the damp window' = MAX ( Zones[Peak] )
+		formatString: #,0.0
+		lineageTag: 84ef6e1a-f503-56a9-b4f1-68d5ea217dd4
+
+	measure 'Note highest' =
+			VAR highest = MAX ( Zones[Peak] )
+			RETURN
+			    IF ( ISBLANK ( highest ), "no damp window is forecast", "percent, in " & CONCATENATEX ( FILTER ( Zones, Zones[Peak] = highest ), Zones[Zone], ", " ) & "; cookie limit: 60" )
+		isHidden
+		lineageTag: 5c79dc63-3604-52b0-9ca2-ae81826b2e8d
+
+	measure 'Note places' = "of " & FORMAT ( SUM ( Zones[Places] ), "#,0" ) & " places free: " & FORMAT ( [Places free], "#,0" )
+		isHidden
+		lineageTag: c9f902e0-2892-52fb-88c9-439235c28400
+
+	measure 'Zone headline' =
+			VAR over = COALESCE ( [Lots over their limit], 0 )
+			RETURN
+			    IF (
+			        NOT HASONEVALUE ( Zones[Zone] ),
+			        "Choose a zone to see its air and its lots",
+			        SELECTEDVALUE ( Zones[Zone] ) & IF ( ISBLANK ( [Highest humidity in the damp window] ), ": no damp window is forecast", ": up to " & FORMAT ( [Highest humidity in the damp window], "0" ) & " % humidity, "
+			            & IF ( over = 0, "no lot over its limit", over & IF ( over = 1, " lot", " lots" ) & " over the limit" ) )
+			    )
+		lineageTag: 3f657364-0368-5b92-9375-af6ceaae442e
+
+	measure 'Zone subline' = "It is " & [Now text] & ". " & IF ( HASONEVALUE ( Zones[Zone] ), SELECTEDVALUE ( Zones[Description] ) & ".", "Where a lot stands follows from its field history." )
+		isHidden
+		lineageTag: 3f265278-24b3-5b7d-8e0c-391c56da49b7
+
+	column 'Zone ID'
+		dataType: string
+		isHidden
+		isKey
+		lineageTag: 53a1dd4e-a581-5756-94b6-9785781b5038
+		summarizeBy: none
+		sourceColumn: Zone ID
+
+		annotation SummarizationSetBy = User
+
+	/// Zone and what it is.
+	column Zone
+		dataType: string
+		lineageTag: 36ae4c3d-e4a8-5ef9-bdbe-733f70f5e08e
+		summarizeBy: none
+		sourceColumn: Zone
+		sortByColumn: 'Zone order'
+
+		annotation SummarizationSetBy = User
+
+	column 'Zone order'
+		dataType: int64
+		isHidden
+		formatString: #,0
+		lineageTag: 6d7d1179-b798-5951-843e-22bd44a90799
+		summarizeBy: none
+		sourceColumn: Zone order
+
+		annotation SummarizationSetBy = User
+
+	column Description
+		dataType: string
+		lineageTag: a33e3233-6e2d-594e-b832-1b6bdcade480
+		summarizeBy: none
+		sourceColumn: Description
+
+		annotation SummarizationSetBy = User
+
+	column 'Climate room'
+		dataType: string
+		lineageTag: 93236451-1299-5374-8ace-a9ffe846acd1
+		summarizeBy: none
+		sourceColumn: Climate room
+
+		annotation SummarizationSetBy = User
+
+	column Places
+		dataType: int64
+		isHidden
+		formatString: #,0
+		lineageTag: d7226b41-081b-519d-8e93-ca12cd2984f4
+		summarizeBy: none
+		sourceColumn: Places
+
+		annotation SummarizationSetBy = User
+
+	column Free
+		dataType: int64
+		isHidden
+		formatString: #,0
+		lineageTag: eee60222-2734-59db-b875-10fe61109a5e
+		summarizeBy: none
+		sourceColumn: Free
+
+		annotation SummarizationSetBy = User
+
+	column 'Lots stored'
+		dataType: int64
+		isHidden
+		formatString: #,0
+		lineageTag: be7a2867-379c-5346-9ef6-54e09d6a9326
+		summarizeBy: none
+		sourceColumn: Lots stored
+
+		annotation SummarizationSetBy = User
+
+	column 'Units stored'
+		dataType: int64
+		isHidden
+		formatString: #,0
+		lineageTag: 84e77edb-9adf-566c-abb2-092764fcd3bf
+		summarizeBy: none
+		sourceColumn: Units stored
+
+		annotation SummarizationSetBy = User
+
+	/// Highest humidity of the zone in the damp window, as the application reports it.
+	column Peak
+		dataType: double
+		isHidden
+		formatString: #,0.0
+		lineageTag: 1c3e71d2-528e-5997-8379-ada44837f0e9
+		summarizeBy: none
+		sourceColumn: Peak
+
+		annotation SummarizationSetBy = User
+
+	partition Zones = m
+		mode: import
+		source =
+				let
+				    A = #"Humidity answer",
+				    Peaks = Record.FieldOrDefault(A[assessment], "zonePeaks", []),
+				    Order = {"D1", "D2", "A", "B", "C"},
+				    Rows = List.Transform(A[zones], (z) => [
+				        #"Zone ID" = z[zoneId],
+				        Zone = z[name],
+				        #"Zone order" = if List.Contains(Order, z[zoneId]) then List.PositionOf(Order, z[zoneId]) + 1 else 9,
+				        Description = z[description],
+				        #"Climate room" = if z[climateControlled] = 1 then "Yes" else "No",
+				        Places = z[capacityLots],
+				        Free = z[free],
+				        #"Lots stored" = z[lots],
+				        #"Units stored" = z[units],
+				        Peak = Record.FieldOrDefault(Record.FieldOrDefault(Peaks, z[zoneId], []), "peak", null)
+				    ]),
+				    Result = Table.FromRecords(Rows, type table [#"Zone ID" = text, Zone = text, #"Zone order" = Int64.Type, Description = text, #"Climate room" = text, Places = Int64.Type, Free = Int64.Type, #"Lots stored" = Int64.Type, #"Units stored" = Int64.Type, Peak = number])
+				in
+				    Result
+
+	annotation PBI_ResultType = Table

@@ -1,0 +1,23 @@
+relationship c47d8208-13a2-5909-a060-ba4c0cb792fb
+	fromColumn: Readings.'Zone ID'
+	toColumn: Zones.'Zone ID'
+
+relationship 97b72d15-3052-5ebe-8ad7-c8a5c4843ccd
+	fromColumn: Lots.'Zone ID'
+	toColumn: Zones.'Zone ID'
+
+relationship 3bc20003-8ef2-5f3e-8099-3e7a8cf235db
+	fromColumn: 'At risk'.'Zone ID'
+	toColumn: Zones.'Zone ID'
+
+relationship 00018884-35a5-57a9-85b8-94496a852075
+	fromColumn: Changes.'Zone ID'
+	toColumn: Zones.'Zone ID'
+
+relationship a21e1fb1-84de-59d4-a3d2-1eb2f42105b1
+	fromColumn: 'Goods in question'.'Zone ID'
+	toColumn: Zones.'Zone ID'
+
+relationship a3fe9c3b-1fa0-5da4-a97b-bc6457d22de0
+	fromColumn: Changes.Issue
+	toColumn: 'SCO issues'.Issue

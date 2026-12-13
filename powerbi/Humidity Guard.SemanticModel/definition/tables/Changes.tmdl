@@ -1,0 +1,201 @@
+/// Who moved what, when and why: the field history of the zones since the story was started (or started again).
+table Changes
+	lineageTag: 9562c7f8-fea6-523e-a320-cab61a7430ee
+
+	/// Changes of a zone, made by a decision, a person or another application.
+	measure Moves = COALESCE ( COUNTROWS ( Changes ), 0 )
+		formatString: #,0
+		lineageTag: d78ef603-8bd9-500a-8d50-078bd06e4a34
+
+	measure 'Note moves' =
+			IF (
+			    [Moves] = 0,
+			    "nothing has been moved" & IF ( HASONEVALUE ( Zones[Zone] ), " into this zone", " yet" ),
+			    COALESCE ( CALCULATE ( COUNTROWS ( Changes ), Changes[Kind] = "Lot" ), 0 ) & " lots and " & COALESCE ( CALCULATE ( COUNTROWS ( Changes ), Changes[Kind] = "Delivery" ), 0 ) & " deliveries"
+			)
+		isHidden
+		lineageTag: fc42b310-28f7-5f6d-90aa-caac5ffc9238
+
+	measure 'Night headline' =
+			VAR risk = [Goods at risk]
+			VAR moved = [Moves]
+			RETURN
+			    SWITCH (
+			        TRUE (),
+			        risk > 0, "Damp air " & [Window text] & ": " & [Lots at risk] & " lots and " & [Deliveries at risk] & " deliveries are at risk",
+			        moved > 0, "Nothing is at risk: " & [Note moves] & " were moved in time",
+			        "Nothing is at risk"
+			    )
+		lineageTag: 714b59ad-7ed9-5576-8283-8d31f34ee2d0
+
+	measure 'Night subline' = "It is " & [Now text] & " at " & MAX ( Snapshot[Warehouse] ) & ". Indoor humidity is modelled from the outdoor humidity and the dock doors."
+		isHidden
+		lineageTag: 2b522f59-6607-5dcc-8ef4-6744a7e6bb19
+
+	measure 'Decisions headline' =
+			VAR option = CONCATENATEX ( DISTINCT ( Changes[Decision] ), Changes[Decision], ", " )
+			RETURN
+			    IF (
+			        [Moves] = 0,
+			        "Nobody has moved anything yet",
+			        [Moves] & " changes, each with who, when and why" & IF ( option = "", "", " (" & option & ")" )
+			    )
+		lineageTag: 7a1bc2e0-e1d5-56fc-aac4-e65ad7438bda
+
+	measure 'Decisions subline' = "It is " & [Now text] & ". " & IF ( [Open SCO issues] > 0, "SCO's issue is open: the shift lead has not answered it.", IF ( [Closed SCO issues] > 0, "SCO has closed the issue" & IF ( [Resolution] = "", ".", ": " & [Resolution] & "." ), "SCO has raised no issue yet." ) )
+		isHidden
+		lineageTag: 6f2e186e-5c7e-53d4-aa68-9653f6b1aa93
+
+	/// Number of the entry; the newest is the highest.
+	column 'No.'
+		dataType: int64
+		formatString: #,0
+		lineageTag: 0b6c31da-a740-55ce-99ce-d3eb6fab3488
+		summarizeBy: none
+		sourceColumn: No.
+
+		annotation SummarizationSetBy = User
+
+	column Goods
+		dataType: string
+		lineageTag: c040ebed-c1b0-5806-84c1-d1797e86d5cb
+		summarizeBy: none
+		sourceColumn: Goods
+
+		annotation SummarizationSetBy = User
+
+	/// The lot or the delivery that was moved.
+	column What
+		dataType: string
+		lineageTag: 3b2f9e50-7605-590a-9966-6a0eda565b67
+		summarizeBy: none
+		sourceColumn: What
+
+		annotation SummarizationSetBy = User
+
+	/// A lot in stock or a delivery.
+	column Kind
+		dataType: string
+		lineageTag: 2a888990-8033-567c-bbaf-32952abd0796
+		summarizeBy: none
+		sourceColumn: Kind
+
+		annotation SummarizationSetBy = User
+
+	column 'Moved from'
+		dataType: string
+		lineageTag: a08cc23a-a1b2-50b9-852d-389a47510a45
+		summarizeBy: none
+		sourceColumn: Moved from
+
+		annotation SummarizationSetBy = User
+
+	column 'Moved to'
+		dataType: string
+		lineageTag: 9ead497c-b873-547c-a896-61696615e124
+		summarizeBy: none
+		sourceColumn: Moved to
+
+		annotation SummarizationSetBy = User
+
+	column UTC
+		dataType: dateTime
+		isHidden
+		formatString: d mmm yyyy hh:nn
+		lineageTag: ac4701a6-c20d-592c-913c-6576ce7f272b
+		summarizeBy: none
+		sourceColumn: UTC
+
+		annotation SummarizationSetBy = User
+
+	/// Time of the story, local.
+	column When = Changes[UTC] + MAX ( Snapshot[Hours from UTC] ) / 24
+		dataType: dateTime
+		formatString: ddd hh:nn
+		lineageTag: 1c397931-1300-5e71-a111-7ad62a0c3984
+		summarizeBy: none
+
+		annotation SummarizationSetBy = User
+
+	/// IRIS user.
+	column Who
+		dataType: string
+		lineageTag: fe33af64-4f32-53e9-aa2a-5fc9c82a68c7
+		summarizeBy: none
+		sourceColumn: Who
+
+		annotation SummarizationSetBy = User
+
+	/// Where the change was made.
+	column Through
+		dataType: string
+		lineageTag: 1a99ce3d-b2a6-5e1a-8fca-c18753160324
+		summarizeBy: none
+		sourceColumn: Through
+
+		annotation SummarizationSetBy = User
+
+	/// The option the shift lead chose.
+	column Decision
+		dataType: string
+		lineageTag: 61f48782-5b11-57f7-8bdf-7f37303640f7
+		summarizeBy: none
+		sourceColumn: Decision
+
+		annotation SummarizationSetBy = User
+
+	column Why
+		dataType: string
+		lineageTag: 1d1cd476-f859-54d3-883b-d552439bb160
+		summarizeBy: none
+		sourceColumn: Why
+
+		annotation SummarizationSetBy = User
+
+	column Issue
+		dataType: string
+		isHidden
+		lineageTag: 1edf2a13-753e-53da-bd1b-4779ae8fc51b
+		summarizeBy: none
+		sourceColumn: Issue
+
+		annotation SummarizationSetBy = User
+
+	/// The zone the goods went to.
+	column 'Zone ID'
+		dataType: string
+		isHidden
+		lineageTag: 2b982db2-dc33-55d8-baab-352ad68c1f60
+		summarizeBy: none
+		sourceColumn: Zone ID
+
+		annotation SummarizationSetBy = User
+
+	partition Changes = m
+		mode: import
+		source =
+				let
+				    ToTime = (t) => if t = null or t = "" then null else DateTimeZone.RemoveZone(DateTimeZone.FromText(t, [Culture = "en-US"])),
+				    // "Start again" puts everything back (channel Replay reset): what was moved before that belongs to an earlier round
+				    Again = List.Max(List.Transform(List.Select(#"Changes since the setup", each [channel] = "Replay reset"), each Number.From([id]))) ?? 0,
+				    Made = List.Select(#"Changes since the setup", each Number.From([id]) > Again and List.Contains({"storageZone", "receivingZone"}, [field])),
+				    Rows = List.Transform(Made, (c) => [
+				        #"No." = Number.From(c[id]),
+				        Goods = Text.BeforeDelimiter(c[record], ", "),
+				        What = Text.Proper(Text.BeforeDelimiter(Text.AfterDelimiter(c[record], ", "), " ")) & " " & Text.AfterDelimiter(Text.AfterDelimiter(c[record], ", "), " "),
+				        Kind = if c[object] = "ProductInventory" then "Lot" else if c[object] = "SupplyShipmentLine" then "Delivery" else c[object],
+				        #"Moved from" = if c[from] = null or c[from] = "" then "on the truck" else c[from],
+				        #"Moved to" = c[to],
+				        UTC = ToTime(c[clockAt]),
+				        Who = c[changedBy],
+				        Through = c[channel],
+				        Decision = if c[decision] = null or c[decision] = "" then null else "Option " & c[decision],
+				        Why = Text.BeforeDelimiter(c[reason], " Option " & c[decision] & " of SCO issue"),     // option and issue have columns of their own
+				        Issue = if c[issueUid] = "" then null else c[issueUid],
+				        #"Zone ID" = c[to]
+				    ]),
+				    Result = Table.FromRecords(Rows, type table [#"No." = Int64.Type, Goods = text, What = text, Kind = text, #"Moved from" = text, #"Moved to" = text, UTC = datetime, Who = text, Through = text, Decision = text, Why = text, Issue = text, #"Zone ID" = text])
+				in
+				    Result
+
+	annotation PBI_ResultType = Table

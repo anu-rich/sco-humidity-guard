@@ -1,0 +1,58 @@
+/// Where Supply Chain Orchestrator answers: the public demo (no login), or http://localhost:52773 for the
+/// install of the main README. Change it under Transform data > Edit parameters.
+expression 'SCO address' = "https://humidity-guard.developer.iris-cloud.app" meta [IsParameterQuery = true, List = {"https://humidity-guard.developer.iris-cloud.app", "http://localhost:52773"}, DefaultValue = "https://humidity-guard.developer.iris-cloud.app", Type = "Text", IsParameterQueryRequired = true]
+	lineageTag: c6c93860-fbf9-5509-8bbf-0b874ff44546
+
+	annotation PBI_ResultType = Text
+
+/// Empty for the public demo. For a local install: the user of the main README.
+expression 'SCO user' = "" meta [IsParameterQuery = true, Type = "Text", IsParameterQueryRequired = false]
+	lineageTag: 3a93d460-5165-5ff1-bb36-0b8733997bd5
+
+	annotation PBI_ResultType = Text
+
+/// Empty for the public demo. For a local install: the password of the main README. Do not save the file with it.
+expression 'SCO password' = "" meta [IsParameterQuery = true, Type = "Text", IsParameterQueryRequired = false]
+	lineageTag: 9a1f0a71-0d66-5df9-ab06-6a33fcd11ac9
+
+	annotation PBI_ResultType = Text
+
+/// One GET request to the server of 'SCO address', answered as JSON. Sends Basic authentication only when 'SCO user' is filled in.
+expression GetJson =
+		(path as text, optional query as record) as any =>
+		let
+		    User = Text.Trim(#"SCO user" ?? ""),
+		    Login = if User = "" then [] else [Authorization = "Basic " & Binary.ToText(Text.ToBinary(User & ":" & (#"SCO password" ?? "")), BinaryEncoding.Base64)],
+		    Answer = Web.Contents(#"SCO address", [RelativePath = path, Query = query ?? [], Headers = [Accept = "application/json"] & Login])
+		in
+		    Json.Document(Answer, TextEncoding.Utf8)
+	lineageTag: 88ac1828-f095-5e39-b90f-a71aa4b0865a
+
+	annotation PBI_ResultType = Function
+
+	annotation PBI_NavigationStepName = Navigation
+
+/// Everything the page shows: the clock, the damp window, the zones, what is at risk, the SCO issue
+/// (GET /hguard/api/v1/humidity). Three tables are read from this answer.
+expression 'Humidity answer' = GetJson("hguard/api/v1/humidity")
+	lineageTag: 8689e0ac-d1da-5a5f-a24f-9351b8795ea3
+
+	annotation PBI_ResultType = Record
+
+/// What people, decisions and other applications changed, newest first (GET /hguard/api/v1/audit/changes).
+expression 'Changes since the setup' = GetJson("hguard/api/v1/audit/changes", [hideSetup = "1", limit = "500"])[changes]
+	lineageTag: 67e19756-f5a4-57bb-80ca-9317b1cd8c98
+
+	annotation PBI_ResultType = List
+
+/// Every recorded zone of every lot, newest first, from the setup on: it tells where each lot stands now.
+expression 'Zone history' = GetJson("hguard/api/v1/audit/changes", [object = "ProductInventory", field = "storageZone", limit = "500"])[changes]
+	lineageTag: 726ffc2f-e2bf-504c-b1dd-e2658cb924f7
+
+	annotation PBI_ResultType = List
+
+/// Every recorded humidity limit of every product, newest first, from the setup on.
+expression 'Limit history' = GetJson("hguard/api/v1/audit/changes", [object = "Product", field = "criticalHumidity", limit = "500"])[changes]
+	lineageTag: eaef43a5-31fc-5eee-b6b5-2b0278f3c836
+
+	annotation PBI_ResultType = List
