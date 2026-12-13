@@ -33,6 +33,9 @@ jobs:
       - name: The page's script parses
         run: node --check web/app.js
 
+      - name: Every link of README.md and docs/ into this repository leads somewhere
+        run: bash .github/scripts/readme-steps.sh links
+
       - name: Install, exactly as the README says
         run: bash .github/scripts/readme-steps.sh install
 

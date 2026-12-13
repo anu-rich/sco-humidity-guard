@@ -6,6 +6,8 @@
 #                              second time
 #   readme-steps.sh test       docs/INSTALL.md, "Run the tests", in the folder the install block ended in
 #   readme-steps.sh visitors   docs/REFERENCE.md, "Several visitors at once", in the same folder
+#   readme-steps.sh links      every link of README.md and docs/ into this repository leads to a file and a section that
+#                              exist, and README.md has no relative ones (links.py says why)
 #
 # A block is the text between <!-- ci:NAME --> and <!-- /ci:NAME -->.
 # The README's `git clone https://github.com/...` line is served from this checkout (same commit)
@@ -67,7 +69,10 @@ case "${1:-}" in
     [ "$count" -ge 11 ] || { echo "only $count addresses found in README.md and docs/INSTALL.md" >&2; exit 1; }
     exit "$failed"
     ;;
+  links)
+    python3 "$repo/.github/scripts/links.py"
+    ;;
   *)
-    echo "usage: $0 install|urls|test|visitors" >&2; exit 2
+    echo "usage: $0 install|urls|test|visitors|links" >&2; exit 2
     ;;
 esac
