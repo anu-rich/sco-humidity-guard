@@ -6,12 +6,16 @@ Details behind the [README](../README.md), for people who read or reuse the code
 - [What happens during the install](#what-happens-during-the-install)
 - [The IPM package](#the-ipm-package)
 - [Modes](#modes)
+- [Several visitors at once](#several-visitors-at-once)
 - [The as-of date](#the-as-of-date)
 - [The model, in plain words](#the-model-in-plain-words)
 - [REST API](#rest-api)
+- [Community Idea: field-level audit trail (DPI-I-978)](#community-idea-field-level-audit-trail-dpi-i-978)
 - [Field history](#field-history)
 - [Weather feed health](#weather-feed-health)
 - [Adapting it to another warehouse](#adapting-it-to-another-warehouse)
+- [Reusable parts](#reusable-parts)
+- [The contest's five criteria, and where to look](#the-contests-five-criteria-and-where-to-look)
 - [Project layout](#project-layout)
 - [Data sources and licences in full](#data-sources-and-licences-in-full)
 - [How the application uses SCO](#how-the-application-uses-sco)
@@ -37,6 +41,8 @@ Details behind the [README](../README.md), for people who read or reuse the code
                                           +-- DTL HGuard.Weather.PointToReading --> SC.Data.HumidityReading (custom object)
                                           +-- outlook rule (Python) ------------> SC.Data.HumidityWindow  (custom object)
                                           +-- rebuild cubes HGuardHumidity, HGuardDampWindows
+                                          +-- a damp window has changed: HGuard.SCO.Task asks for SCO's task at once
+     HGuard Visitors (only with VISITORS) --> the same for a visitor's copy of the warehouse, without fetching weather
      HGuard Field Audit (every 60 s) --> HGuard.Audit.Trail.Scan: watched SC.Data fields changed elsewhere
      every poll --> HGuard.Feed.Poll; 3 in a row without the first source --> SCO issue (Data API), closed when it answers
    SCO per-minute task SC.Tasks.MasterTask
@@ -55,6 +61,13 @@ Details behind the [README](../README.md), for people who read or reuse the code
   issue analysis (the KPI's `analysisService` names our BPL), handed to an Interoperability Workflow task with
   `saveWorkflowAnalysisToIssue()`, answered through SCO's `completeissueworkflow` API, and closed by SCO after
   `WorkflowActionStatus` (the action succeeded) or by itself as `noLongerValid`.
+- In the replay a whole night passes with a few clicks, so SCO does not wait for the next full minute. When a damp window
+  has changed, `HGuard.SCO.Task` asks IRIS's task manager to run SCO's task now (`%SYS.Task` `RunNow` and `WakeTASKMGR`), and
+  SCO's service *Queue Issue Analysis* looks every 2 seconds instead of every 30. The task, the KPI and the analysis
+  are SCO's, and the task manager never runs a task twice at the same time.
+- The cube behind the KPI changes only while SCO's task does not run, one change at a time. If it changes while the task
+  reads it, SCO finds too few damp windows and closes the issues of the others
+  ([what happened](BUILD-NOTES.md#what-went-wrong-and-how-it-was-solved)).
 - Texts have limits: SCO keeps 512 characters of an option's description, and a workflow task request takes 2,000 of its
   message. A longer message stops the business process, and nobody is asked. So the options stay whole, and a long list
   of lots is cut.
@@ -65,7 +78,7 @@ Details behind the [README](../README.md), for people who read or reuse the code
 - The hosts are added to SCO's running production by code, without changing SCO's production class: two timer
   services (weather and field audit), an adapterless service for on-demand polls, a router process, four HTTP
   operations, the BPL, the workflow operation, and SCO's `SingleIssueBS`, which the Community Edition's production
-  lacks.
+  lacks; with the setting `VISITORS` also an operation that makes the visitors' copies of the warehouse.
 - The production has two items of each weather operation class: one pointed at the real service (live), one at
   the weather mock (replay and fixture). The router picks by mode; no weather file is read inside IRIS.
 
@@ -126,6 +139,35 @@ Live mode calls only api.open-meteo.com and api.weather.gov, with the User-Agent
 far ahead as the forecast goes (today and the next two days) and names the lots at risk for the next 48 hours; SCO opens the
 issue when the damp air is 3 hours away.
 
+## Several visitors at once
+
+A normal installation has one warehouse, and everybody who opens the page sees the same clock, the same lots and the same
+SCO issue, as a shift does. For a public demo that is wrong: two people would move each other's clock and take each other's
+decision. The setting `VISITORS` gives every browser a warehouse of its own in SCO:
+
+<!-- ci:visitors -->
+```bash
+VISITORS=3 docker compose up -d --wait
+python3 -m unittest discover -s tests/py -p test_visitors.py -v
+```
+<!-- /ci:visitors -->
+
+The first command starts SCO afresh with at most three such warehouses, the second lets visitors play in them at the same time;
+CI runs both after every install.
+
+- **A copy in SCO.** When a browser opens the page for the first time, `HGuard.Visitor.Warehouse` copies the location, its 120
+  lots and the supplier deliveries due in the replayed night. A copied record has the uid of the original with a dot and a
+  number at the end, for example `LOC-WARE-001.7`. That takes less than a second.
+- **SCO runs the issues side by side.** Every copy has its own replay clock and its own damp windows. SCO's KPI raises an issue for
+  each, SCO's analysis runs the BPL for each, and each has its own question to the shift lead. One visitor's answer moves only that
+  visitor's lots, through SCO's Data API.
+- **The same for all:** the weather, the modelled indoor humidity, the zones and the products; also the weather feed with
+  its fault drill.
+- **Who is who.** The page sends a random id of the browser (header `X-Humidity-Guard-Visitor`, kept in the browser's local
+  storage). A request without it, for example from `curl` or Power BI, sees the original warehouse.
+- **When all places are taken.** A newcomer gets the place of the visitor whose last click was the longest ago, if that was
+  more than ten minutes ago. Otherwise the newcomer shares the original warehouse, and the page says so.
+
 ## The as-of date
 
 The contest dataset is a snapshot of Friday 11 December 2026. Every "today" in the application comes from one setting,
@@ -183,7 +225,9 @@ Only live mode looks at the real clock.
 
 ## REST API
 
-Base URL `http://localhost:52773/hguard/api/v1`, Basic authentication, JSON in and out.
+Base URL `http://localhost:52773/hguard/api/v1`, Basic authentication, JSON in and out. With the setting
+[`VISITORS`](#several-visitors-at-once), the header `X-Humidity-Guard-Visitor` (16 to 64 letters and digits) says whose
+warehouse is meant; its first request makes the copy. Without the header, it is the original.
 
 | Method and path | What it does |
 |---|---|
@@ -199,7 +243,7 @@ Base URL `http://localhost:52773/hguard/api/v1`, Basic authentication, JSON in a
 | `POST /audit/scan` | looks for changes made outside Humidity Guard now |
 | `GET /feed` | the weather feed's health: recent polls, the streak without the first source, the feed issues in SCO, calls and errors per host, the production's errors per error pattern (`hours` optional, 1 to 720, default 24) |
 | `POST /feed/drill`, `POST /feed/drill/end` | `{"polls":3}`: fault drill on the weather mock (replay and fixture modes); end it |
-| `GET /health`, `GET /as-of`, `PUT /as-of`, `GET /dataset` | the application's state (including whether the module is registered with IPM), the as-of date, the dataset with its source commit and SHA-256 check |
+| `GET /health`, `GET /as-of`, `PUT /as-of`, `GET /dataset` | the application's state (including whether the module is registered with IPM, and how many visitors have a warehouse of their own), the as-of date, the dataset with its source commit and SHA-256 check |
 | `GET /inventory/expiry`, `GET /python` | lots and units by expiry status (`asOf` optional); Embedded Python facts |
 
 ```bash
@@ -207,9 +251,18 @@ curl -u superuser:SYS http://localhost:52773/hguard/api/v1/humidity
 curl -u superuser:SYS "http://localhost:52773/hguard/api/v1/audit/changes?object=ProductInventory&field=storageZone&limit=10"
 ```
 
+## Community Idea: field-level audit trail (DPI-I-978)
+
+[DPI-I-978 "Audit Trail History at the Field Level"](https://ideas.intersystems.com/ideas/DPI-I-978), marked Community Opportunity, asks for a user interface to audit chosen fields: who updated a field over time and what changed, without SQL.
+
+- **Chosen fields:** a watch list. Any stored field of an SCO object can be added on the page or through the REST API.
+- **Who, when, what and why:** every change Humidity Guard makes is recorded with the user, old and new value, the reason, the SCO issue and the option.
+- **Changes made elsewhere** (SCO's Data API, SQL) are found within a minute. They have no user: by default IRIS keeps none.
+- **Where:** *Field history* on the page, `GET /hguard/api/v1/audit/changes`, and the details below.
+
 ## Field history
 
-The answer to [DPI-I-978 "Audit Trail History at the Field Level"](https://ideas.intersystems.com/ideas/DPI-I-978).
+How the answer to DPI-I-978 works.
 
 - **Chosen fields.** A watch list (`HGuard.Audit.Watch`) of fields of SCO data model objects. It starts with a lot's
   zone and quantity, the receiving zone of a delivery line, and a product's humidity limits; any stored field of an
@@ -255,6 +308,31 @@ lane) are `data/own/zones.csv`, the products' sensitivity and limits are `data/o
 (85 %, 6 hours, 3 hours ahead) are at the top of `python/hguard_weather.py`, and the weather mock needs recordings for the
 new place (or use live mode).
 
+## Reusable parts
+
+Separate classes and files that you can take into your own SCO code:
+
+| Part | Where |
+|---|---|
+| Weather operations for Open-Meteo and the US National Weather Service, with a fallback between them | [`HGuard.Weather.*`](../src/HGuard/Weather) |
+| A weather mock that answers at the real services' paths, refuses what it has not recorded, and can fail on purpose | [`docker/weather-mock`](../docker/weather-mock/server.py) |
+| SCO's data model extended by code: two custom objects, four custom attributes | [`HGuard.SCO.Model`](../src/HGuard/SCO/Model.cls) |
+| An issue KPI on a custom object, checked before it is deployed for what breaks KPIs in SCO 1.7.3 | [`HGuard.KPI.Deploy`](../src/HGuard/KPI/Deploy.cls), [`kpi/`](../kpi) |
+| Issue analysis with a human step, and the decision carried out through SCO's APIs | [`HGuard.BP.HumidityAnalysis`](../src/HGuard/BP/HumidityAnalysis.cls), [`HGuard.SCO.Workflow`](../src/HGuard/SCO/Workflow.cls) |
+| The damp-air rules in plain Python, testable without IRIS | [`python/`](../python) |
+| The field history of any SCO object | [`HGuard.Audit.*`](../src/HGuard/Audit) |
+| Weather feed health: polls, error patterns, an SCO issue while the feed fails | [`HGuard.Feed.*`](../src/HGuard/Feed) |
+
+## The contest's five criteria, and where to look
+
+| Criterion | Where |
+|---|---|
+| Complexity | [`HumidityAnalysis`](../src/HGuard/BP/HumidityAnalysis.cls): a business process inside SCO's own issue analysis, with a workflow task for a person; [`SCO.Production`](../src/HGuard/SCO/Production.cls): our hosts added to SCO's running production |
+| Clarity of instructions | [Install](../README.md#install): three commands; [CI](https://github.com/anu-rich/sco-humidity-guard/actions) runs exactly these on a clean machine with every push to `main` |
+| Developer experience | [Reusable parts](#reusable-parts): weather operations, weather mock, field-level audit trail (community idea DPI-I-978); `zpm "install sco-humidity-guard"` |
+| Applicability | [Sam's three problems](TOUR.md#sams-three-problems); tests that watch SCO open, analyse and close real issues ([`test_humidity.py`](../tests/py/test_humidity.py)) |
+| Usability | the [demo](https://humidity-guard.developer.iris-cloud.app/): one decision, three buttons |
+
 ## Project layout
 
 ```
@@ -263,7 +341,7 @@ Dockerfile             SCO image + this application, installed at build time
 docker/                build step, start hook, Web Gateway image and configuration
 docker/weather-mock/   the weather mock: server.py and the recorded answers it serves (recordings/)
 module.xml             IPM module
-src/HGuard/            ObjectScript classes (UDL): API, Humidity, Weather, Audit, Feed, BP, SCO, Data, Zone, Cube, ...
+src/HGuard/            ObjectScript classes (UDL): API, Humidity, Weather, Audit, Feed, BP, SCO, Visitor, Data, Zone, Cube, ...
 src-runtime/HGuard/    classes compiled at container start, after SCO has created the custom objects
 python/                Embedded Python: weather, indoor model, plan, feed error patterns, dataset generator, dataset mapping
 kpi/                   SCO Business KPI definitions (JSON), deployed through SCO's Analytics API
@@ -273,7 +351,7 @@ data/contest/          the contest dataset's manifest (source, commit, SHA-256) 
 data/own/              the application's own dataset and what the generator writes (see its README)
 tests/HGuard/Test/     ObjectScript unit tests
 tests/py/              Python tests and the oracles
-docs/                  this file, the logo and the pictures
+docs/                  the long tour, install and tests, build notes, this file; the pictures and the logo
 .github/               CI: follows the README on a clean runner; IPM package checks; manual picture, video and live-mode runs
 ```
 
@@ -320,9 +398,11 @@ docs/                  this file, the logo and the pictures
 ## How the application uses SCO
 
 Through SCO's REST APIs (Data, Analytics and Data Model APIs); through its data model tables (`SC_Data.*`, read with SQL,
-and the custom objects and attributes it creates written as objects or with SQL); by running `SC.Core.Tasks.BuildCubes`
-once at install and `SC.Tasks.MasterTask` in two unit tests; by adding `SC.Core.BP.Service.SingleIssueBS` and
-`EnsLib.Workflow.Operation`, with its own hosts, to SCO's running production by code (SCO's production class is not
-changed); and in its issue analysis BPL through SCO's issue-analysis context (`SC.Core.BP.IssueContext`,
+and the custom objects and attributes it creates written as objects or with SQL; with the setting `VISITORS` also copies of
+the location, its lots and the deliveries due in the replayed night); by running `SC.Core.Tasks.BuildCubes`
+once at install and `SC.Tasks.MasterTask` in two unit tests, and by asking IRIS's task manager to run SCO's scheduled
+task `SC_MasterTask` at once when a damp window has changed; by adding `SC.Core.BP.Service.SingleIssueBS` and
+`EnsLib.Workflow.Operation`, with its own hosts, to SCO's running production by code, and setting the timer of SCO's service
+*Queue Issue Analysis* to 2 seconds (SCO's production class is not changed); and in its issue analysis BPL through SCO's issue-analysis context (`SC.Core.BP.IssueContext`,
 `SC.Core.BP.Message.IssueAnalysisRequest`, `SC.Core.Data.Internal.IssueAnalysis`) and
 `SC.Core.Util.IssueUtil.WorkflowActionStatus`.

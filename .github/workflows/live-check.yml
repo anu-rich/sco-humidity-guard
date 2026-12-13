@@ -20,7 +20,7 @@ jobs:
       - name: Install, exactly as the README says
         run: bash .github/scripts/readme-steps.sh install
 
-      - name: Switch to live weather, as the README says
+      - name: Switch to live weather, as docs/INSTALL.md says
         run: |
           cd "$(cat "$RUNNER_TEMP/readme-run/cwd")"
           echo HUMIDITY_MODE=live > .env

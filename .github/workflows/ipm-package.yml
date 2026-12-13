@@ -11,8 +11,8 @@ name: ipm-package
 #   2. check-package.sh: the package carries every file the install step copies;
 #   3. install-package.sh: a fresh SCO container with none of this repository's files installs it with
 #      zpm "install" from a stand-in for the community IPM registry, then runs the start hook's work;
-#   4. the installed application gets the same checks as the Docker install in ci.yml: every URL of the
-#      README answers, and the README's test commands pass.
+#   4. the installed application gets the same checks as the Docker install in ci.yml: every address of
+#      README.md and docs/INSTALL.md answers, and the test commands of docs/INSTALL.md pass.
 on:
   push:
     branches: [main]
@@ -63,11 +63,11 @@ jobs:
         if: always() && steps.package.outcome == 'success'
         run: bash .github/ipm/install-package.sh
 
-      - name: Every URL in the README answers
+      - name: Every address in README.md and docs/INSTALL.md answers
         if: always() && steps.install.outcome == 'success'
         run: bash .github/scripts/readme-steps.sh urls
 
-      - name: Run the tests, exactly as the README says
+      - name: Run the tests, exactly as docs/INSTALL.md says
         if: always() && steps.install.outcome == 'success'
         run: bash .github/scripts/readme-steps.sh test
 

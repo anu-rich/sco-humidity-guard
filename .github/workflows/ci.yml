@@ -1,7 +1,8 @@
 name: ci
 
 # Clean-machine check: on a fresh GitHub-hosted runner, follow README.md literally (clone, build,
-# start), check every URL the README lists, then run the README's test commands.
+# start), ask every address that README.md and docs/INSTALL.md list, run the test commands of docs/INSTALL.md, then
+# several visitors at once, as docs/REFERENCE.md describes it.
 on:
   push:
     branches: [main]
@@ -35,11 +36,14 @@ jobs:
       - name: Install, exactly as the README says
         run: bash .github/scripts/readme-steps.sh install
 
-      - name: Every URL in the README answers
+      - name: Every address in README.md and docs/INSTALL.md answers
         run: bash .github/scripts/readme-steps.sh urls
 
-      - name: Run the tests, exactly as the README says
+      - name: Run the tests, exactly as docs/INSTALL.md says
         run: bash .github/scripts/readme-steps.sh test
+
+      - name: Several visitors at once, exactly as docs/REFERENCE.md says
+        run: bash .github/scripts/readme-steps.sh visitors
 
       - name: Collect container logs
         if: always()

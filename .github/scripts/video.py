@@ -3,7 +3,7 @@
     python3 .github/scripts/video.py OUTPUT_FOLDER
 
 Waits until SCO has opened the damp-air issue and its analysis has reached the workflow step (so the
-recording does not show minutes of waiting), then records the Humidity Guard page while it walks
+recording does not show the waiting), then records the Humidity Guard page while it walks
 through the story of the README's "Sam's Monday in 5 minutes": the question Sam starts with, the
 forecast and where it comes from, the issue and what is at risk, the shift lead's decision, the lots
 moving, the field history, and Sam moving a lot back once the damp air has passed. Short captions are

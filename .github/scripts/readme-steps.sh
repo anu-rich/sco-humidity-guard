@@ -1,47 +1,52 @@
 #!/usr/bin/env bash
-# Runs the command blocks of README.md exactly as written, the way a person following it would.
+# Runs the commands of README.md and docs/ exactly as written, the way a person following them would.
 #
-#   readme-steps.sh install   the "Install" block, in a new empty folder
-#   readme-steps.sh test      the "Run the tests" block, in the folder the install block ended in
-#   readme-steps.sh urls      every URL of the "Open" table must answer HTTP 200, at the latest the second time
+#   readme-steps.sh install    README.md, "Install", in a new empty folder
+#   readme-steps.sh urls       every address of README.md and docs/INSTALL.md must answer HTTP 200, at the latest the
+#                              second time
+#   readme-steps.sh test       docs/INSTALL.md, "Run the tests", in the folder the install block ended in
+#   readme-steps.sh visitors   docs/REFERENCE.md, "Several visitors at once", in the same folder
 #
-# A block is the README text between <!-- ci:NAME --> and <!-- /ci:NAME -->.
+# A block is the text between <!-- ci:NAME --> and <!-- /ci:NAME -->.
 # The README's `git clone https://github.com/...` line is served from this checkout (same commit)
 # through git's url.<base>.insteadOf, so the step also works while the repository is private.
 set -euo pipefail
 repo=$(cd "$(dirname "$0")/../.." && pwd)
 work="${RUNNER_TEMP:-/tmp}/readme-run"
 
-# All lines between the markers.
+# All lines between the markers NAME in the files given.
 section() {
-  awk -v tag="$1" '
+  local name=$1; shift
+  (cd "$repo" && awk -v tag="$name" '
     $0 ~ "<!-- ci:" tag " -->"  { inside = 1; next }
     $0 ~ "<!-- /ci:" tag " -->" { inside = 0; next }
     inside                      { print }
-  ' "$repo/README.md"
+  ' "$@")
 }
 
-# The commands of the fenced code block between the markers.
-block() {
-  section "$1" | awk '/^```/ { fence = !fence; next } fence { print }'
+# The commands of the fenced code block between the markers, as a script; there must be some.
+script() {
+  section "$@" | awk '/^```/ { fence = !fence; next } fence { print }' > "$work/$1.sh"
+  [ -s "$work/$1.sh" ] || { echo "no block $1 in $2" >&2; exit 1; }
+  echo "--- $2, block $1:"; cat "$work/$1.sh"; echo "---"
 }
 
 case "${1:-}" in
   install)
     rm -rf "$work" && mkdir -p "$work"
-    block install > "$work/install.sh"
-    [ -s "$work/install.sh" ] || { echo "no install block in the README" >&2; exit 1; }
+    script install README.md
     url=$(awk '$1 == "git" && $2 == "clone" { print $3; exit }' "$work/install.sh")
     if [ -n "$url" ]; then git config --global url."file://$repo".insteadOf "$url"; fi
     echo 'pwd > "$READMERUN_CWD"' >> "$work/install.sh"
-    echo "--- README install block:"; cat "$work/install.sh"; echo "---"
     (cd "$work" && READMERUN_CWD="$work/cwd" bash -euxo pipefail install.sh)
     ;;
   test)
-    block test > "$work/test.sh"
-    [ -s "$work/test.sh" ] || { echo "no test block in the README" >&2; exit 1; }
-    echo "--- README test block:"; cat "$work/test.sh"; echo "---"
+    script test docs/INSTALL.md
     (cd "$(cat "$work/cwd")" && bash -euxo pipefail "$work/test.sh")
+    ;;
+  visitors)
+    script visitors docs/REFERENCE.md
+    (cd "$(cat "$work/cwd")" && bash -euxo pipefail "$work/visitors.sh")
     ;;
   urls)
     user="${IRIS_USER:-superuser}"; password="${IRIS_PASSWORD:-SYS}"; failed=0; count=0
@@ -57,11 +62,12 @@ case "${1:-}" in
         printf '%s %s (asked again)\n' "$code" "$url"
         [ "$code" = 200 ] || failed=1
       fi
-    done < <(section urls | grep -o 'http://localhost:[0-9]*[^ |)<>`]*' | sort -u)
-    [ "$count" -gt 0 ] || { echo "no URLs found in the README" >&2; exit 1; }
+    done < <(section urls README.md docs/INSTALL.md | grep -o 'http://localhost:[0-9]*[^ |)<>`]*' | sort -u)
+    echo "$count addresses"
+    [ "$count" -ge 11 ] || { echo "only $count addresses found in README.md and docs/INSTALL.md" >&2; exit 1; }
     exit "$failed"
     ;;
   *)
-    echo "usage: $0 install|test|urls" >&2; exit 2
+    echo "usage: $0 install|urls|test|visitors" >&2; exit 2
     ;;
 esac

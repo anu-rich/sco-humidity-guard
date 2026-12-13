@@ -2,8 +2,8 @@ name: ipm-registry
 
 # Installs this module from the community IPM registry (pm.community.intersystems.com), where Open Exchange
 # publishes it, into a fresh SCO container that has none of this repository's files, then gives the installed
-# application the same checks as ipm-package.yml and ci.yml: every URL of the README answers, and the README's
-# test commands pass. It is ipm-package.yml with the real registry in place of the stand-in
+# application the same checks as ipm-package.yml and ci.yml: every address of README.md and docs/INSTALL.md answers, and
+# the test commands of docs/INSTALL.md pass. It is ipm-package.yml with the real registry in place of the stand-in
 # (.github/ipm/install-package.sh with IPM_REGISTRY set). Started by hand once a version is published there.
 
 on:
@@ -41,11 +41,11 @@ jobs:
         id: install
         run: bash .github/ipm/install-package.sh
 
-      - name: Every URL in the README answers
+      - name: Every address in README.md and docs/INSTALL.md answers
         if: always() && steps.install.outcome == 'success'
         run: bash .github/scripts/readme-steps.sh urls
 
-      - name: Run the tests, exactly as the README says
+      - name: Run the tests, exactly as docs/INSTALL.md says
         if: always() && steps.install.outcome == 'success'
         run: bash .github/scripts/readme-steps.sh test
 
