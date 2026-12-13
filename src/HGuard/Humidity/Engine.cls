@@ -5,9 +5,10 @@ Include %occInclude
 /// <li>models the indoor humidity of each zone (Embedded Python, python/hguard_indoor.py);</li>
 /// <li>writes outdoor, second-source and indoor readings into SCO's HumidityReading through the DTL;</li>
 /// <li>applies the outlook rule (python/hguard_weather.py) and updates the HumidityWindow records;</li>
-/// <li>stores the outlook and rebuilds the two humidity cubes, so that SCO's per-minute task sees the
-/// new state (it then opens or closes the issue by itself).</li>
+/// <li>stores the outlook and brings the two humidity cubes up to date; when a damp window has changed, SCO's
+/// per-minute task is asked to look at once (<class>HGuard.SCO.Task</class>) and opens or closes the issue.</li>
 /// </ol>
+/// <method>Follow</method> does the same for a visitor's copy of the warehouse, without a poll.
 Class HGuard.Humidity.Engine
 {
 
@@ -32,7 +33,7 @@ ClassMethod Apply(site As %String, mode As %String, now As %String, primary As %
 	set count = ##class(HGuard.Humidity.Readings).Replace(site, now, runId, outdoor, source, second, indoor)
 	set windowUid = ##class(HGuard.Humidity.Windows).Update(site, now, outlook, source)
 	$$$ThrowOnError(##class(HGuard.Humidity.Outlook).Store(site, mode, outlook, source, note, runId, windowUid, endpoint))
-	$$$ThrowOnError(..BuildCubes())
+	$$$ThrowOnError(##class(HGuard.SCO.Task).Refresh(1))
 	set ^HGuard.State("poll", site) = $listbuild(mode, now, $horolog, runId)
 	quit {"level":(outlook.level), "readings":(count), "windowUid":(windowUid), "runId":(runId)}
 }
@@ -47,19 +48,26 @@ ClassMethod Between(points As %DynamicArray, from As %String, to As %String) As 
 	quit out
 }
 
-/// Rebuild the cubes over SCO's custom objects (they have no change tracking, so SCO's per-minute
-/// cube synchronisation does not refresh them).
+/// A visitor's copy of the warehouse (<class>HGuard.Visitor.Warehouse</class>) has moved its own clock. The night and the
+/// modelled indoor humidity are the same for every copy, so the readings that the last poll stored for the original do;
+/// the outlook, the damp window and the issue belong to the copy.
+ClassMethod Follow(site As %String) As %DynamicObject
+{
+	set now = ##class(HGuard.Humidity.Clock).Now(site), original = ##class(HGuard.Visitor.Warehouse).Original(site)
+	set night = ##class(HGuard.Humidity.Outlook).Get(original)
+	set from = ##class(HGuard.Humidity.Clock).AddHours(now, -..#HOURSBACK), to = ##class(HGuard.Humidity.Clock).AddHours(now, ..#HOURSAHEAD)
+	set outdoor = ##class(HGuard.Humidity.Readings).Outdoor(original, from, to)
+	set outlook = {}.%FromJSON(##class(HGuard.Humidity.Py).Outlook(outdoor.%ToJSON(), now))
+	set windowUid = ##class(HGuard.Humidity.Windows).Update(site, now, outlook, night.source)
+	$$$ThrowOnError(##class(HGuard.Humidity.Outlook).Store(site, night.mode, outlook, night.source, night.note, night.runId, windowUid, night.endpoint))
+	$$$ThrowOnError(##class(HGuard.SCO.Task).Refresh())
+	quit {"level":(outlook.level), "windowUid":(windowUid), "source":(night.source)}
+}
+
+/// Rebuild both cubes over SCO's custom objects.
 ClassMethod BuildCubes() As %Status
 {
-	set sc = $$$OK
-	for cube = "HGuardHumidity", "HGuardDampWindows" {
-		if '##class(%DeepSee.Utils).%CubeExists(cube) continue
-		set one = ##class(%DeepSee.Utils).%BuildCube(cube, 0, 0)
-		// SCO's KPI values and the dashboard may be answered from the result cache, which is kept under the name in upper case
-		if $$$ISOK(one) set one = ##class(%DeepSee.Query.Engine).%ClearCache($zconvert(cube, "U"))
-		if $$$ISERR(one) set sc = $$$ADDSC(sc, one)
-	}
-	quit sc
+	quit ##class(HGuard.SCO.Task).Refresh(1, 1)
 }
 
 /// True when the scheduled poll has something new to do: replay and fixture polls run when the

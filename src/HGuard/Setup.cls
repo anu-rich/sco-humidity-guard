@@ -10,12 +10,12 @@ Include %occInclude
 /// role and the default watches of the field-level audit trail, and schedules the as-of refresh task.
 /// Running it again is harmless.</li>
 /// <li><method>AfterStart</method>: run by the container each time it starts, once SCO's REST API
-/// answers. Applies AS_OF_DATE and HUMIDITY_MODE, extends SCO's data model through the Data Model API
+/// answers. Applies AS_OF_DATE, HUMIDITY_MODE and VISITORS, extends SCO's data model through the Data Model API
 /// (custom objects HumidityReading and HumidityWindow, custom attributes), fills the custom attributes
 /// from the own dataset (through the audit trail), compiles the classes that use the custom objects
 /// (the DTL and the two humidity cubes), adds the hosts to the SCO production, runs the first humidity
 /// poll (from the weather mock or, in live mode, the real services), deploys the Business KPIs and the
-/// IRIS BI dashboard, then marks the container ready.</li>
+/// IRIS BI dashboard, has SCO's task open the first issue, then marks the container ready.</li>
 /// <li><method>RunTests</method>: the ObjectScript unit tests, for people and CI.</li>
 /// <li><method>Verify</method>: checks an installation, one line per check.</li>
 /// </ul>
@@ -24,7 +24,7 @@ Class HGuard.Setup
 
 Parameter APPNAME = "sco-humidity-guard";
 
-Parameter VERSION = "1.2.0";
+Parameter VERSION = "1.3.0";
 
 /// The web application with the status page (/ui/) and the REST API (/api/v1/).
 Parameter WEBAPP = "/hguard";
@@ -146,13 +146,17 @@ ClassMethod AfterStart() As %Status
 		do ..Step("Own dataset in SCO", ##class(HGuard.SCO.Model).LoadOwnData(.log), 1)
 		write "  ", log, !
 		do ..Step("Classes on the custom objects compiled", ..CompileRuntime(), 1)
+		do ..Step("Visitors with a warehouse of their own: "_..ApplyVisitors(), $$$OK, 1)
 		do ..Step("SCO production", ##class(HGuard.SCO.Production).Ensure(.log), 1)
 		write "  ", log, !
 		set poll = ""
 		do ..Step("First humidity poll", ##class(HGuard.Weather.PollService).Run(..#SITE, "start", .poll), 1)
 		if $isobject(poll) write "  ", poll.Mode, " at ", poll.Clock, ": ", poll.Level, " from ", poll.Source, ", ", poll.Readings, " readings", !
+		do ..Step("Cube of the damp windows", ##class(HGuard.SCO.Task).Refresh(0, 1), 1)
 		do ..Step("Business KPIs", ##class(HGuard.KPI.Deploy).All(), 1)
 		do ..Step("IRIS BI dashboard", ..LoadDashboards(), 1)
+		do ..Step("SCO's task asked to look at the damp windows", ##class(HGuard.SCO.Task).Refresh(, , .seen), 1)
+		write "  ", $select(seen = "":"nothing new for SCO", seen:"SCO has dealt with them", 1:"SCO deals with them at the next full minute"), !
 		write "  SCO analysis text limits: ", ##class(HGuard.Humidity.Analysis).Limits(), !
 		set ^HGuard.State("ready") = $zdatetime($horolog, 3)
 		do ..WriteFile(..#READYFILE, ^HGuard.State("ready"))
@@ -300,6 +304,17 @@ ClassMethod ApplyMode() As %String
 	}
 	if $get(^HGuard.Config("humidity", "cursor")) = "" do ##class(HGuard.Humidity.Clock).Reset()
 	quit ##class(HGuard.Humidity.Clock).Mode()_" (clock "_##class(HGuard.Humidity.Clock).Now()_")"
+}
+
+/// Apply the VISITORS setting: how many visitors of a public demo have a warehouse of their own at a time
+/// (<class>HGuard.Visitor.Warehouse</class>). Without it everybody shares the one warehouse. Copies beyond the setting go.
+ClassMethod ApplyVisitors() As %String
+{
+	set env = $zstrip($system.Util.GetEnviron("VISITORS"), "<>W")
+	if (env '= "") && (env '? 1.3N) write "  VISITORS '", env, "' is not a whole number; nobody has a warehouse of their own", ! set env = ""
+	set ^HGuard.Config("visitors") = +env
+	do ##class(HGuard.Visitor.Warehouse).Keep(+env)
+	quit $select(+env:"at most "_+env, 1:"none, everybody shares the one warehouse")
 }
 
 /// Whether the weather mock, which the replay and fixture modes get their weather from, answers.

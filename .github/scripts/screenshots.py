@@ -2,9 +2,10 @@
 page, and takes the pictures for docs/.
 
     python3 .github/scripts/screenshots.py OUTPUT_FOLDER
+    python3 .github/scripts/screenshots.py OUTPUT_FOLDER visitors     with the setting VISITORS: two people at once
 
-The steps are those of "For judges: three minutes" and "Sam's Monday in 5 minutes": the warning, what is at
-risk, option A and SCO closing the issue, Monday 06:00, the field history of a lot, Monday 11:00 and a lot
+The steps are those of "Sam's Monday in 5 minutes" in README.md and of its long version, docs/TOUR.md: the warning, what
+is at risk, option A and SCO closing the issue, Monday 06:00, the field history of a lot, Monday 11:00 and a lot
 moving back, Start again, the issue that nobody answers, option B, and the fault drill; and, while two pictures
 of the Management Portal are taken, the replay clock an hour back and forward again. How long SCO takes is printed.
 The IRIS BI dashboard is read before the decision, after it, and after the clock has moved: it must follow at once.
@@ -218,16 +219,20 @@ def decision(page):
 
 def nobody_answers(page):
     print('-- Start again, nobody answers', flush=True)
-    clock_button(page, '[data-reset="1"]')
-    check('the page says that SCO is at work', page.inner_text('#issue'), 'the issue appears within two minutes')
-    before = page.inner_text('#issue .elapsed')
-    page.wait_for_timeout(2000)
-    check('its clock moves', page.inner_text('#issue .elapsed') != before, True)
-    took = timed(page, 'from Start again to the next question', '#issue button', 'choose A', 180)
-    check('within two minutes', took < 120, True)
+    started = time.time()
+    page.click('#replaybar [data-reset="1"]')
+    page.locator('#issue .wait').wait_for(timeout=15000)
+    check('the page says that SCO is at work', page.inner_text('#issue'), 'SCO ')
+    timed(page, 'the next question', '#issue button', 'choose A', 180)
+    took = time.time() - started
+    print('TIME from Start again to the next question: %.1f s' % took, flush=True)
+    check('within seconds', took < 15, True)
+    started = time.time()
     clock_button(page, '[data-local="35"]')
-    took = timed(page, 'from Monday 11:00 to the issue closed by itself', '#issue', 'Closed by itself.', 180)
-    check('within two minutes', took < 120, True)
+    timed(page, 'the issue closed by itself', '#issue', 'Closed by itself.', 180)
+    took = time.time() - started
+    print('TIME from Monday 11:00 to the issue closed by itself: %.1f s' % took, flush=True)
+    check('within seconds', took < 15, True)
     phone(page, 'nobody answered')
     check('the strip: no lot moved', steps(page), ['done', 'done', 'done', 'skip', 'done'])
 
@@ -256,6 +261,59 @@ def fault_drill(page):
     timed(page, 'the end of the drill', '#feedstatus', 'feed OK', 60)
 
 
+def two_visitors(browser):
+    """Two people open the page at the same time, as in the online demo (setting VISITORS, docs/REFERENCE.md). Each has a
+    warehouse of their own: whatever one presses, the other one's page stays as it is."""
+    pages = []
+    for name in ('Anna', 'Ben'):
+        page = browser.new_context(viewport={'width': 1280, 'height': 866}, http_credentials={'username': USER, 'password': PASSWORD}).new_page()
+        page.on('pageerror', lambda e, name=name: check('no script error on the page of ' + name, str(e), None))
+        pages.append(page)
+    anna, ben = pages
+    print('-- two visitors open the page at the same time', flush=True)
+    started = time.time()
+    for page in pages:
+        page.goto(BASE + '/hguard/', wait_until='commit')
+    for page in pages:
+        timed(page, 'the question', '#issue button', 'choose A', 120)
+        check('the clock', page.inner_text('#clock'), 'Sunday 13 December, 22:00')
+        check('what is at risk', page.inner_text('#risk'), '3 lots and 2 deliveries')
+        check('nobody else is mentioned', page.locator('#shared').is_hidden(), True)
+    print('TIME from opening the page to the question, two at once: %.1f s' % (time.time() - started), flush=True)
+
+    print('-- Anna decides and goes on, Ben reads', flush=True)
+    ben.click('#fieldhistory > summary')
+    anna.click('button.decide[data-option="A"]')
+    timed(anna, 'from the click to the closed issue', '#issue', 'closed by SCO', 60)
+    clock_button(anna, '[data-local="30"]')
+    ben.wait_for_timeout(12000)  # his page has asked for news in the meantime
+    check('Ben: still Sunday', ben.inner_text('#clock'), 'Sunday 13 December, 22:00')
+    check('Ben: SCO still asks him', steps(ben), ['done', 'done', 'now', '', ''])
+    check('Ben: his goods are still at risk', ben.inner_text('#risk'), '3 lots and 2 deliveries')
+    check('Ben: nothing in his field history', ben.inner_text('#audit'), 'No change recorded since the setup.')
+    ben.screenshot(path=path_of('visitor-ben.png'))
+
+    print('-- Ben starts again, Anna reads', flush=True)
+    started = time.time()
+    clock_button(ben, '[data-reset="1"]')
+    timed(ben, 'the next question', '#issue button', 'choose A', 120)
+    print('TIME from Start again to the next question: %.1f s' % (time.time() - started), flush=True)
+    anna.wait_for_timeout(11000)
+    check('Anna: still Monday morning', anna.inner_text('#clock'), 'Monday 14 December, 06:00')
+    check('Anna: nothing at risk', anna.inner_text('#risk'), 'Nothing')
+    anna.click('#fieldhistory > summary')
+    check('Anna: five changes', anna.locator('#audit tr').count(), 5)
+    anna.screenshot(path=path_of('visitor-anna.png'))
+
+    print('-- both press at the same moment', flush=True)
+    anna.click('#replaybar [data-reset="1"]')
+    ben.click('button.decide[data-option="B"]')
+    timed(anna, "Anna's next question", '#issue button', 'choose A', 120)
+    timed(ben, "Ben's closed issue", '#issue', 'closed by SCO', 60)
+    check('Ben: the climate room', ben.inner_text('#issue'), 'Moved 3 of 3 lots to zone C; 2 of 2 delivery lines to be received in zone C.')
+    check('Anna: her goods are at risk again', anna.inner_text('#risk'), '3 lots and 2 deliveries')
+
+
 # The cover for the listing: the name, the one sentence, and the first screen of the page.
 COVER = """<!doctype html><meta charset="utf-8"><style>
 body { margin: 0; width: 1280px; height: 640px; overflow: hidden; position: relative; color: #fff; font-family: Inter, sans-serif;
@@ -266,8 +324,8 @@ h1 { margin: 18px 0 14px; font-size: 48px; line-height: 1.1; letter-spacing: -0.
 p { margin: 0; font-size: 23px; line-height: 1.42; }
 .page { position: absolute; left: 490px; top: 84px; width: 752px; border-radius: 12px; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45); }
 </style><div class="words"><img src="data:image/svg+xml;base64,LOGO"><h1>Humidity Guard</h1>
-<p>Damp air is on its way to the cookies. Supply Chain Orchestrator opens the issue, works out which lots are at risk, asks the
-shift lead, moves the lots and closes the issue.</p></div><img class="page" src="data:image/png;base64,PAGE">"""
+<p>Three lots and two deliveries worth USD 19,751.50 stand in the way of damp air. Supply Chain Orchestrator opens the issue, finds
+what is at risk, asks the shift lead, and closes the issue when the lots have moved.</p></div><img class="page" src="data:image/png;base64,PAGE">"""
 
 
 def cover(browser):
@@ -286,6 +344,11 @@ def main():
     problems = []
     with sync_playwright() as p:
         browser = p.chromium.launch()
+        if 'visitors' in sys.argv[2:]:
+            two_visitors(browser)
+            browser.close()
+            print(f'{len(failures)} failed: {failures}' if failures else 'neither visitor has noticed the other')
+            sys.exit(1 if failures else 0)
         context = browser.new_context(viewport={'width': 1280, 'height': 866}, http_credentials={'username': USER, 'password': PASSWORD})
         page = context.new_page()
         page.on('pageerror', lambda e: problems.append(str(e)))

@@ -38,6 +38,7 @@
       </details>
     </section>
     <p id="error" class="error" role="alert" hidden></p>
+    <p id="shared" class="card small" hidden>Many visitors are here at the moment, so you share this warehouse with some of them: what one presses, the others see. As soon as a place is free, you get a warehouse of your own.</p>
 
     <ol class="steps" id="steps" aria-label="What SCO does with a damp night">
       <li data-step="open" title="SCO's per-minute task raises the issue from the Business KPI HGuardDampWindowAhead">SCO opens the issue</li>
@@ -183,7 +184,7 @@
     <details class="card" id="inside">
       <summary><h2 id="h-links">Look inside SCO: data, KPIs, dashboard, workflow inbox</h2></summary>
       <ul class="links">
-        <li><a href="/api/SC/scdata/v1/humiditywindows">Damp windows</a> and <a href="/api/SC/scdata/v1/humidityreadings?pageSize=50">readings</a> (SCO Data API, custom objects)</li>
+        <li><a href="/api/SC/scdata/v1/humiditywindows" data-site="/api/SC/scdata/v1/humiditywindows?locationId=">Damp windows</a> and <a href="/api/SC/scdata/v1/humidityreadings?pageSize=50">readings</a> (SCO Data API, custom objects)</li>
         <li><a href="/api/SC/scdata/v1/issues?triggerObjectId=HGuardDampWindowAhead">Issues of the KPI</a> (SCO Data API)</li>
         <li><a href="/api/SC/scbi/v1/kpi/values/HGuardDampHoursAhead">KPI damp hours ahead</a> and <a href="/api/SC/scbi/v1/kpi/definitions/HGuardDampWindowAhead">the issue KPI</a> (SCO Analytics API)</li>
         <li><a href="/csp/sc/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=Humidity%20Guard/Humidity.dashboard">IRIS BI dashboard</a></li>

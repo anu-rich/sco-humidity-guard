@@ -20,8 +20,8 @@ ClassMethod Info(override As %String = "") As %String [ Language = python ]
     as_of = iris.cls("HGuard.AsOf").Date(override)
     days = []
     statement = iris.sql.prepare(
-        "SELECT HGuard.AsOfDaysLeft(expirationDate, ?) FROM SC_Data.ProductInventory WHERE quantity > 0")
-    for row in statement.execute(as_of):
+        "SELECT HGuard.AsOfDaysLeft(expirationDate, ?) FROM SC_Data.ProductInventory WHERE quantity > 0 AND siteLocationId = ?")
+    for row in statement.execute(as_of, iris.cls("HGuard.Visitor.Warehouse").SiteOf("")):
         if row[0] not in (None, ""):
             days.append(int(row[0]))
     return json.dumps({

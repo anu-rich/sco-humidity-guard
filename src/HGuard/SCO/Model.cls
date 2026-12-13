@@ -142,23 +142,25 @@ ClassMethod LoadOwnData(Output log As %String) As %Status
 
 /// Start the replay's warehouse again: every lot back in its zone from data/own/lot_zones.csv and no
 /// receiving zone on any delivery line. Each change is recorded in the field-level audit trail
-/// (channel Replay reset, user <var>who</var>).
-ClassMethod ResetLots(who As %String = "", Output log As %String) As %Status
+/// (channel Replay reset, user <var>who</var>). <var>site</var> names a visitor's copy of the warehouse; without it
+/// the original starts again.
+ClassMethod ResetLots(who As %String = "", Output log As %String, site As %String = "") As %Status
 {
-	set sc = $$$OK, log = "", moved = 0, cleared = 0
+	set sc = $$$OK, log = "", moved = 0, cleared = 0, copy = ##class(HGuard.Visitor.Warehouse).Number(site), mark = $select(copy:"."_copy, 1:"")
 	try {
 		set context = {"who":(who), "channel":"Replay reset", "reason":"The replay was started again: the lot goes back to its position in the own dataset (data/own/lot_zones.csv)."}
 		set lots = ##class(HGuard.Zone.Zone).ReadCsv(##class(HGuard.Setup).Home()_"data/own/lot_zones.csv")
 		for i = 0:1:lots.%Size() - 1 {
 			set l = lots.%Get(i)
 			continue:l.storageZone=""
-			$$$ThrowOnError(##class(HGuard.Audit.Trail).Change("ProductInventory", l.uid, "storageZone", l.storageZone, "sql", context, .one))
+			$$$ThrowOnError(##class(HGuard.Audit.Trail).Change("ProductInventory", l.uid_mark, "storageZone", l.storageZone, "sql", context, .one))
 			set moved = moved + one.changed
 		}
 		set context.reason = "The replay was started again: the delivery line no longer has a receiving zone."
 		set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid FROM SC_Data.SupplyShipmentLine WHERE receivingZone IS NOT NULL")
 		if rs.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "SupplyShipmentLine: SQLCODE "_rs.%SQLCODE_" "_rs.%Message))
 		while rs.%Next() {
+			continue:##class(HGuard.Visitor.Warehouse).Number(rs.uid)'=copy
 			$$$ThrowOnError(##class(HGuard.Audit.Trail).Change("SupplyShipmentLine", rs.uid, "receivingZone", "", "sql", context, .one))
 			set cleared = cleared + one.changed
 		}

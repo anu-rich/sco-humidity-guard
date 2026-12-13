@@ -51,7 +51,7 @@ ClassMethod Analyze(issueUid As %String) As %DynamicObject
 /// the live picture.
 ClassMethod Assess(window As %DynamicObject) As %DynamicObject
 {
-	set site = window.locationId, now = ##class(HGuard.Humidity.Clock).Now()
+	set site = window.locationId, now = ##class(HGuard.Humidity.Clock).Now(site)
 	set result = {"siteId":(site), "clock":(now), "window":(window), "lots":[], "deliveries":[], "plan":{}, "zonePeaks":{}, "severity":1, "urgency":1}
 	if window.start = "" {
 		set result.rootCause = "No damp window is forecast.", result.impact = "No lots at risk.", result.recommendation = "No action needed."
@@ -185,7 +185,7 @@ ClassMethod MovedLots(site As %String) As %DynamicArray
 {
 	set moved = ##class(HGuard.Audit.Trail).MovedForDamp(site)
 	if 'moved.%Size() quit moved
-	set now = ##class(HGuard.Humidity.Clock).Now(), ahead = ##class(HGuard.Humidity.Clock).AddHours(now, 48)
+	set now = ##class(HGuard.Humidity.Clock).Now(site), ahead = ##class(HGuard.Humidity.Clock).AddHours(now, 48)
 	set stock = ..Lots(site, ##class(HGuard.Humidity.Py).LocalDate(now)), products = ..Products()
 	set iter = stock.%GetIterator()
 	while iter.%GetNext(.k, .lot) { set lots(lot.uid) = lot }
@@ -448,7 +448,7 @@ ClassMethod Prices() As %DynamicObject
 ClassMethod FreeLots(site As %String, zone As %String) As %Integer
 {
 	set capacity = 0
-	set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT CapacityLots FROM HGuard_Zone.Zone WHERE SiteLocationId = ? AND ZoneId = ?", site, zone)
+	set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT CapacityLots FROM HGuard_Zone.Zone WHERE SiteLocationId = ? AND ZoneId = ?", ##class(HGuard.Visitor.Warehouse).Original(site), zone)
 	if rs.%Next() set capacity = +rs.CapacityLots
 	set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS n FROM SC_Data.ProductInventory WHERE siteLocationId = ? AND storageZone = ? AND quantity > 0", site, zone)
 	set used = $select(rs.%Next():+rs.n, 1:0)

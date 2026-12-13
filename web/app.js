@@ -3,7 +3,20 @@
 // issue of this damp night; everything else is in closed sections below the chart.
 'use strict';
 
-const api = (path, options) => fetch('../api/v1/' + path, Object.assign({ credentials: 'same-origin', headers: { 'Content-Type': 'application/json' } }, options || {}))
+// A random id of this browser. In a public demo (setting VISITORS) it stands for the visitor's own copy of the warehouse;
+// in a normal installation the server ignores it.
+const visitor = (() => {
+  const key = 'humidity-guard-visitor';
+  let id = '';
+  try { id = localStorage.getItem(key) || ''; } catch (e) { /* a browser that keeps nothing: the id lasts as long as the page */ }
+  if (!/^[0-9a-f]{32}$/.test(id)) {
+    id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+    try { localStorage.setItem(key, id); } catch (e) { /* see above */ }
+  }
+  return id;
+})();
+
+const api = (path, options) => fetch('../api/v1/' + path, Object.assign({ credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Humidity-Guard-Visitor': visitor } }, options || {}))
   .then((r) => r.text().then((text) => {
     let body = {};
     try { body = text ? JSON.parse(text) : {}; } catch (e) { body = { error: { message: text } }; }
@@ -158,6 +171,13 @@ function renderHeader(s) {
     document.querySelectorAll('#replaybar button[data-local]').forEach((b) => b.setAttribute('aria-pressed', String(replayTime(b.dataset.local) === c.now)));
   }
   document.querySelectorAll('.credit-extra').forEach((el) => { el.textContent = CREDITS[c.mode] || ''; });
+  // all copies of the warehouse are taken: the only case in which visitors of a public demo meet
+  $('shared').hidden = !site.shared;
+  // the raw data of a copy: the same addresses, only with its site or the visitor's id
+  if (site.copy) {
+    document.querySelectorAll('#inside a[data-site]').forEach((a) => { a.href = a.dataset.site + encodeURIComponent(site.uid); });
+    document.querySelectorAll('#inside a[href^="../api/"]').forEach((a) => { a.href = a.getAttribute('href').split('?')[0] + '?visitor=' + visitor; });
+  }
 }
 
 // data-local counts hours from Sunday 00:00 local time; the first replay hour is Sunday 18:00
@@ -285,7 +305,7 @@ function decisionHtml(s) {
   const moved = (s.movedForDamp || []).length, ahead = s.outlook && s.outlook.window;
   switch (phase.name) {
     case 'opening':
-      return waitHtml('Waiting for SCO to open the issue', 'SCO checks every minute; the issue appears within two minutes.');
+      return waitHtml('SCO opens the issue', 'Its own task looks at the damp window now. If it is busy, its next round comes within a minute.');
     case 'analysing':
       return waitHtml('SCO has opened the issue', 'Its analysis works out what is at risk, then SCO asks the shift lead.');
     case 'asking':
@@ -294,7 +314,7 @@ function decisionHtml(s) {
       return waitHtml('Option ' + esc(phase.option) + ' chosen', movesLots(phase.option)
         ? 'SCO moves the lots through its Data API and closes the issue.' : 'SCO records the decision and closes the issue.');
     case 'expiring':
-      return waitHtml('The damp air has passed, nobody answered', 'SCO closes the issue by itself at its next check, within two minutes.');
+      return waitHtml('The damp air has passed, nobody answered', 'SCO closes the issue by itself. If its task is busy, the next round comes within a minute.');
     case 'expired':
       return closed + '<p><strong>Closed by itself.</strong> The damp air had passed and nobody had answered.</p>';
     case 'closed':
@@ -610,12 +630,12 @@ function refresh(everything) {
   }).catch(showError);
 }
 
-// Every ten seconds; more often while SCO is at work, then with the history and the feed every third time.
+// Every ten seconds; every second while SCO is at work, then with the history and the feed every fifth time.
 function loop() {
   const busy = WAITING.indexOf(phase.name) >= 0;
   round += 1;
   clearTimeout(timer);
-  timer = setTimeout(() => refresh(!busy || round % 3 === 0).then(loop), phase.name === 'acting' ? 2000 : busy ? 4000 : 10000);
+  timer = setTimeout(() => refresh(!busy || round % 5 === 0).then(loop), busy ? 1000 : 10000);
 }
 
 // ---- what people click ------------------------------------------------------------------------------------------

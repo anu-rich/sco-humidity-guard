@@ -12,6 +12,8 @@ Include %occInclude
 /// </ul>
 /// The mode comes from the <code>HUMIDITY_MODE</code> setting at each container start and can be
 /// changed with <code>PUT /hguard/api/v1/humidity/mode</code>. Times are UTC text YYYY-MM-DDTHH:00:00Z.
+/// <p>In the replay each visitor's copy of the warehouse (<class>HGuard.Visitor.Warehouse</class>) has a cursor of its own:
+/// the methods take the site, and without one they mean the original.</p>
 Class HGuard.Humidity.Clock
 {
 
@@ -40,12 +42,13 @@ ClassMethod SetMode(mode As %String) As %Status
 }
 
 /// The current hour of the humidity clock.
-ClassMethod Now() As %String
+ClassMethod Now(site As %String = "") As %String
 {
 	set mode = ..Mode()
 	if mode = "fixture" quit ..#FIXTURENOW
 	if mode = "live" quit ..WallHour()
-	set cursor = $get(^HGuard.Config("humidity", "cursor"))
+	set copy = ##class(HGuard.Visitor.Warehouse).Number(site)
+	set cursor = $select(copy:$get(^HGuard.State("copy", copy, "cursor")), 1:$get(^HGuard.Config("humidity", "cursor")))
 	set timeline = ..Timeline()
 	if (cursor = "") || (cursor ] timeline.last) || (timeline.first ] cursor) set cursor = timeline.start
 	quit cursor
@@ -69,26 +72,36 @@ ClassMethod Timeline() As %DynamicObject
 }
 
 /// Put the replay cursor at the start of the replay night (Sunday 22:00 local).
-ClassMethod Reset()
+ClassMethod Reset(site As %String = "")
 {
-	set ^HGuard.Config("humidity", "cursor") = ..Timeline().start
+	do ..Set(..Timeline().start, site)
 }
 
 /// Move the replay cursor by whole hours (kept inside the replay night). Returns the new hour.
-ClassMethod Move(hours As %Integer) As %String
+ClassMethod Move(hours As %Integer, site As %String = "") As %String
 {
-	quit ..MoveTo(..AddHours(..Now(), hours))
+	quit ..MoveTo(..AddHours(..Now(site), hours), site)
 }
 
 /// Put the replay cursor at a given hour (kept inside the replay night). Returns the new hour.
-ClassMethod MoveTo(time As %String) As %String
+ClassMethod MoveTo(time As %String, site As %String = "") As %String
 {
 	set timeline = ..Timeline(), time = ..Normalize(time)
 	if time = "" set time = timeline.start
 	if timeline.first ] time set time = timeline.first
 	if time ] timeline.last set time = timeline.last
-	set ^HGuard.Config("humidity", "cursor") = time
+	do ..Set(time, site)
 	quit time
+}
+
+ClassMethod Set(time As %String, site As %String) [ Private ]
+{
+	set copy = ##class(HGuard.Visitor.Warehouse).Number(site)
+	if copy {
+		set ^HGuard.State("copy", copy, "cursor") = time
+	} else {
+		set ^HGuard.Config("humidity", "cursor") = time
+	}
 }
 
 /// UTC text plus a number of hours.
@@ -136,9 +149,9 @@ ClassMethod Horizon(observedAt As %String) As %String
 }
 
 /// Mode, clock and replay night as JSON for the API.
-ClassMethod Describe() As %DynamicObject
+ClassMethod Describe(site As %String = "") As %DynamicObject
 {
-	set now = ..Now(), mode = ..Mode()
+	set now = ..Now(site), mode = ..Mode()
 	set info = {"mode":(mode), "now":(now), "local":(##class(HGuard.Humidity.Py).Local(now)), "asOf":(##class(HGuard.AsOf).Date())}
 	if mode = "replay" {
 		set timeline = ..Timeline()

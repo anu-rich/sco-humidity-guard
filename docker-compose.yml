@@ -8,6 +8,7 @@
 # Settings (environment variables or a .env file next to this file):
 #   AS_OF_DATE        the date every "today" calculation uses: YYYY-MM-DD or "today" (default 2026-12-11)
 #   HUMIDITY_MODE     replay (default: a real humid, rainy night, recorded), fixture (a recorded forecast) or live
+#   VISITORS          for a public demo: so many visitors at a time get a copy of the warehouse (default 0: one for all)
 #   WEB_PORT          host port of the web server (default 52773)
 #   SUPERSERVER_PORT  host port of the IRIS superserver, for JDBC/ODBC tools (default 1972)
 #   WEATHER_PORT      host port of the weather mock, on 127.0.0.1 only (default 8773)
@@ -38,6 +39,7 @@ services:
     environment:
       AS_OF_DATE: ${AS_OF_DATE:-2026-12-11}
       HUMIDITY_MODE: ${HUMIDITY_MODE:-replay}
+      VISITORS: ${VISITORS:-0}
     ports:
       - "${SUPERSERVER_PORT:-1972}:1972"
     extra_hosts:

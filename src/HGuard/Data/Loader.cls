@@ -99,10 +99,12 @@ ClassMethod Report(manifest As %DynamicObject, added) As %DynamicObject [ Privat
 	quit out
 }
 
-/// Rows in SC_Data.&lt;table&gt;, or -1 when the table cannot be read.
+/// Rows in SC_Data.&lt;table&gt;, or -1 when the table cannot be read. The records of visitors' copies of the warehouse
+/// (<class>HGuard.Visitor.Warehouse</class>) are not part of the dataset.
 ClassMethod Count(table As %String) As %Integer
 {
-	set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS n FROM SC_Data."""_table_"""")
+	set where = $select(##class(HGuard.Visitor.Warehouse).Count():" WHERE NOT (uid %PATTERN '1.E1"".""1.9N')", 1:"")
+	set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS n FROM SC_Data."""_table_""""_where)
 	if (rs.%SQLCODE = 0) && rs.%Next() quit +rs.%Get("n")
 	quit -1
 }

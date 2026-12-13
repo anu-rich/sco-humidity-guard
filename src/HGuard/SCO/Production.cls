@@ -18,10 +18,18 @@ Include (%occInclude, Ensemble)
 /// <li>HGuard Shift Lead: EnsLib.Workflow.Operation, the human step (its workflow role has the same name);</li>
 /// <li>SC.Core.BP.Service.SingleIssueBS: SCO's single-issue analysis service, which SCO's
 /// documentation lists for productions with issue analysis and which the Community Edition
-/// production lacks.</li>
+/// production lacks;</li>
+/// <li>HGuard Visitors, only with the setting VISITORS: the work for the visitors' copies of the warehouse
+/// (<class>HGuard.Visitor.Operation</class>), two at a time.</li>
 /// </ul>
+/// One setting of an SCO host is changed: "Queue Issue Analysis" hands new issues to their analysis on a timer, every
+/// 30 seconds in SCO's production and every <parameter>ANALYSISTIMER</parameter> here, so that the question to the
+/// shift lead follows the issue at once.
 Class HGuard.SCO.Production
 {
+
+/// Seconds between two looks of SCO's service "Queue Issue Analysis" for issues that need an analysis.
+Parameter ANALYSISTIMER = 2;
 
 /// Item name, class, pool size, settings (Target:Name=Value;...).
 ClassMethod Items() As %List
@@ -29,7 +37,9 @@ ClassMethod Items() As %List
 	set tls = ##class(HGuard.Setup).#TLSCONFIG
 	set http = "Adapter:HTTPPort=443;Adapter:SSLConfig="_tls_";Adapter:ResponseTimeout=15;Adapter:ConnectTimeout=10;Host:FailureTimeout=20;Host:RetryInterval=5"
 	set mock = "Adapter:HTTPServer="_..MockHost()_";Adapter:HTTPPort="_..MockPort()_";Adapter:ResponseTimeout=10;Adapter:ConnectTimeout=5;Host:FailureTimeout=10;Host:RetryInterval=5"
-	quit $listbuild(
+	// with visitors several nights run at the same time, and an answer keeps the analysis process for five seconds
+	set several = ''$get(^HGuard.Config("visitors"))
+	quit $select(several:$listbuild($listbuild("HGuard Visitors", "HGuard.Visitor.Operation", 2, "")), 1:"")_$listbuild(
 		$listbuild("HGuard Weather Scheduler", "HGuard.Weather.SchedulerService", 1, "Adapter:CallInterval=30"),
 		$listbuild("HGuard Weather Poll", "HGuard.Weather.PollService", 0, ""),
 		$listbuild("HGuard Weather Router", "HGuard.Weather.Router", 1, ""),
@@ -38,7 +48,7 @@ ClassMethod Items() As %List
 		$listbuild("HGuard Open-Meteo Mock", "HGuard.Weather.OpenMeteoOperation", 1, mock),
 		$listbuild("HGuard NWS Mock", "HGuard.Weather.NWSOperation", 1, mock),
 		$listbuild("HGuard Field Audit", "HGuard.Audit.ScanService", 1, "Adapter:CallInterval=60"),
-		$listbuild("HGuard Humidity Analysis", "HGuard.BP.HumidityAnalysis", 1, ""),
+		$listbuild("HGuard Humidity Analysis", "HGuard.BP.HumidityAnalysis", $select(several:4, 1:1), ""),
 		$listbuild("HGuard Shift Lead", "EnsLib.Workflow.Operation", 1, "Host:AutoCreateRole=1"),
 		$listbuild("SC.Core.BP.Service.SingleIssueBS", "SC.Core.BP.Service.SingleIssueBS", 0, ""))
 }
@@ -89,6 +99,7 @@ ClassMethod Ensure(Output log As %String) As %Status
 			do production.Items.Insert(item)
 			set added = added + 1, log = log_itemName_"; "
 		}
+		if ..Quicken(production) set added = added + 1, log = log_"a new analysis every "_..#ANALYSISTIMER_" s; "
 		if added {
 			$$$ThrowOnError(production.%Save())
 			if state = 1 {
@@ -102,6 +113,23 @@ ClassMethod Ensure(Output log As %String) As %Status
 		set sc = ex.AsStatus()
 	}
 	quit sc
+}
+
+/// Set the timer of SCO's service "Queue Issue Analysis". Returns 1 when it was slower before.
+ClassMethod Quicken(production As Ens.Config.Production) As %Boolean [ Private ]
+{
+	for i = 1:1:production.Items.Count() {
+		set item = production.Items.GetAt(i)
+		continue:item.Name'="Queue Issue Analysis"
+		for j = 1:1:item.Settings.Count() {
+			set timer = item.Settings.GetAt(j)
+			continue:timer.Name'="CallInterval"
+			if timer.Value <= ..#ANALYSISTIMER return 0
+			set timer.Value = ..#ANALYSISTIMER
+			return 1
+		}
+	}
+	quit 0
 }
 
 /// True when every item is in the running production's configuration.

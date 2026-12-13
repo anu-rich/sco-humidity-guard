@@ -4,6 +4,8 @@ Include %occInclude
 /// Each value goes through the DTL HGuard.Weather.PointToReading (source HGuard.Weather.HourlyPoint,
 /// target SC.Data.HumidityReading). The DTL and SC.Data.HumidityReading only exist once the container
 /// has created the custom object, so they are reached by name at run time.
+/// <p>A visitor's copy of the warehouse (<class>HGuard.Visitor.Warehouse</class>) has no readings of its own: the night is
+/// the same, so it is given the original's.</p>
 Class HGuard.Humidity.Readings
 {
 
@@ -60,7 +62,7 @@ ClassMethod Series(site As %String, from As %String, to As %String) As %DynamicO
 {
 	set out = {"outdoor":[], "compare":[], "zones":{}}
 	set sql = "SELECT zoneId, kind, observedAt, relativeHumidity, doorOpenShare FROM SC_Data.HumidityReading WHERE locationId = ? AND observedAt >= ? AND observedAt < ? ORDER BY zoneId, observedAt"
-	set rs = ##class(%SQL.Statement).%ExecDirect(, sql, site, ##class(HGuard.Humidity.Clock).ToOdbc(from), ##class(HGuard.Humidity.Clock).ToOdbc(to))
+	set rs = ##class(%SQL.Statement).%ExecDirect(, sql, ##class(HGuard.Visitor.Warehouse).Original(site), ##class(HGuard.Humidity.Clock).ToOdbc(from), ##class(HGuard.Humidity.Clock).ToOdbc(to))
 	if rs.%SQLCODE < 0 quit out
 	while rs.%Next() {
 		set t = ..ToUtc(rs.observedAt), kind = rs.kind, zone = rs.zoneId
@@ -81,7 +83,7 @@ ClassMethod Outdoor(site As %String, from As %String, to As %String) As %Dynamic
 {
 	set out = []
 	set sql = "SELECT observedAt, relativeHumidity FROM SC_Data.HumidityReading WHERE locationId = ? AND kind IN ('observed', 'forecast') AND observedAt >= ? AND observedAt < ? ORDER BY observedAt"
-	set rs = ##class(%SQL.Statement).%ExecDirect(, sql, site, ##class(HGuard.Humidity.Clock).ToOdbc(from), ##class(HGuard.Humidity.Clock).ToOdbc(to))
+	set rs = ##class(%SQL.Statement).%ExecDirect(, sql, ##class(HGuard.Visitor.Warehouse).Original(site), ##class(HGuard.Humidity.Clock).ToOdbc(from), ##class(HGuard.Humidity.Clock).ToOdbc(to))
 	if rs.%SQLCODE < 0 quit out
 	while rs.%Next() { do out.%Push({"time":(..ToUtc(rs.observedAt)), "rh":(+rs.relativeHumidity)}) }
 	quit out
@@ -92,7 +94,7 @@ ClassMethod Indoor(site As %String, from As %String, to As %String) As %DynamicA
 {
 	set out = []
 	set sql = "SELECT zoneId, observedAt, relativeHumidity, doorOpenShare FROM SC_Data.HumidityReading WHERE locationId = ? AND kind = 'model' AND observedAt >= ? AND observedAt < ?"
-	set rs = ##class(%SQL.Statement).%ExecDirect(, sql, site, ##class(HGuard.Humidity.Clock).ToOdbc(from), ##class(HGuard.Humidity.Clock).ToOdbc(to))
+	set rs = ##class(%SQL.Statement).%ExecDirect(, sql, ##class(HGuard.Visitor.Warehouse).Original(site), ##class(HGuard.Humidity.Clock).ToOdbc(from), ##class(HGuard.Humidity.Clock).ToOdbc(to))
 	if rs.%SQLCODE < 0 quit out
 	while rs.%Next() {
 		do out.%Push({"zoneId":(rs.zoneId), "time":(..ToUtc(rs.observedAt)), "rh":(+rs.relativeHumidity), "doorShare":(+rs.doorOpenShare)})

@@ -5,7 +5,7 @@ Class HGuard.Weather.PollRequest Extends Ens.Request
 
 Property SiteId As %String(MAXLEN = 64) [ InitialExpression = "LOC-WARE-001" ];
 
-/// Why the poll runs: schedule, api, start, test.
+/// Why the poll runs: schedule, api, replay, mode, start, drill; visit makes a visitor's copy of the warehouse.
 Property Reason As %String(MAXLEN = 50);
 
 }

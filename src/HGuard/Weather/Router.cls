@@ -34,7 +34,7 @@ Method OnRequest(request As HGuard.Weather.PollRequest, Output response As HGuar
 	try {
 		set response = ##class(HGuard.Weather.PollResponse).%New()
 		set site = $select(request.SiteId '= "":request.SiteId, 1:"LOC-WARE-001")
-		set mode = ##class(HGuard.Humidity.Clock).Mode(), now = ##class(HGuard.Humidity.Clock).Now()
+		set mode = ##class(HGuard.Humidity.Clock).Mode(), now = ##class(HGuard.Humidity.Clock).Now(site)
 		set response.Mode = mode, response.Clock = now
 		set ask = ##class(HGuard.Weather.ForecastRequest).%New()
 		set ask.SiteId = site, ask.Mode = mode

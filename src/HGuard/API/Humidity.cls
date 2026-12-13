@@ -16,6 +16,8 @@ Include %occInclude
 /// <tr><td>POST /lots/{uid}/zone</td><td>{"zone":"D1","reason":"..."}: move a lot through SCO's Data API,
 /// recorded in the field-level audit trail with the user and the reason</td></tr>
 /// </table>
+/// With the setting VISITORS every browser works in a copy of the warehouse of its own
+/// (<class>HGuard.Visitor.Warehouse</class>), which its first request makes.
 Class HGuard.API.Humidity Extends HGuard.API.Base
 {
 
@@ -41,13 +43,13 @@ ClassMethod State() As %Status
 
 ClassMethod Series() As %Status
 {
-	set now = ##class(HGuard.Humidity.Clock).Now()
+	set site = ..Site(), now = ##class(HGuard.Humidity.Clock).Now(site)
 	set from = ##class(HGuard.Humidity.Clock).Normalize(..Param("from")), to = ##class(HGuard.Humidity.Clock).Normalize(..Param("to"))
 	if from = "" set from = ##class(HGuard.Humidity.Clock).AddHours(now, -12)
 	if to = "" set to = ##class(HGuard.Humidity.Clock).AddHours(now, 24)
-	set series = ##class(HGuard.Humidity.Readings).Series(..Site(), from, to)
+	set series = ##class(HGuard.Humidity.Readings).Series(site, from, to)
 	set series.from = from, series.to = to, series.now = now
-	set outlook = ##class(HGuard.Humidity.Outlook).Get(..Site())
+	set outlook = ##class(HGuard.Humidity.Outlook).Get(site)
 	set series.window = $select($isobject(outlook.window):outlook.window, 1:"")
 	quit ..Reply(series)
 }
@@ -55,34 +57,34 @@ ClassMethod Series() As %Status
 ClassMethod Replay() As %Status
 {
 	if ##class(HGuard.Humidity.Clock).Mode() '= "replay" quit ..Fail("409 Conflict", "The clock only moves in replay mode; switch with PUT /humidity/mode")
-	set body = ..Body()
+	set body = ..Body(), site = ..Site()
 	if '$isobject(body) quit ..Fail(..#HTTP400BADREQUEST, "Send {""hours"":1}, {""to"":""2026-12-14T11:00:00Z""} or {""reset"":true}")
 	if body.reset {
-		set sc = ..Reset()
+		set sc = ..Reset(site)
 		if $$$ISERR(sc) quit ..Fail(..#HTTP500INTERNALSERVERERROR, $system.Status.GetErrorText(sc))
 	} elseif body.to '= "" {
 		if ##class(HGuard.Humidity.Clock).Normalize(body.to) = "" quit ..Fail(..#HTTP400BADREQUEST, "to must be a UTC time like 2026-12-14T11:00:00Z")
-		do ##class(HGuard.Humidity.Clock).MoveTo(body.to)
+		do ##class(HGuard.Humidity.Clock).MoveTo(body.to, site)
 	} elseif body.hours '= "" {
 		if body.hours '? .1"-"1.3N quit ..Fail(..#HTTP400BADREQUEST, "hours must be a whole number")
-		do ##class(HGuard.Humidity.Clock).Move(body.hours)
+		do ##class(HGuard.Humidity.Clock).Move(body.hours, site)
 	} else {
 		quit ..Fail(..#HTTP400BADREQUEST, "Send {""hours"":1}, {""to"":""2026-12-14T11:00:00Z""} or {""reset"":true}")
 	}
-	set sc = ##class(HGuard.Weather.PollService).Run(..Site(), "replay")
+	set sc = ##class(HGuard.Weather.PollService).Run(site, "replay")
 	if $$$ISERR(sc) quit ..Fail(..#HTTP500INTERNALSERVERERROR, $system.Status.GetErrorText(sc))
-	quit ..Reply(..Snapshot())
+	quit ..Reply(..Snapshot(site))
 }
 
 /// Start the replay again: open windows are marked Reset (SCO then closes their issues), the lots go
 /// back to their zones, and the clock goes back to Sunday 22:00.
-ClassMethod Reset() As %Status
+ClassMethod Reset(site As %String = {..Site()}) As %Status
 {
-	set sc = ##class(HGuard.Humidity.Windows).ResetSite(..Site())
+	set sc = ##class(HGuard.Humidity.Windows).ResetSite(site)
 	if $$$ISERR(sc) quit sc
-	set sc = ##class(HGuard.SCO.Model).ResetLots($username)
+	set sc = ##class(HGuard.SCO.Model).ResetLots($username, , site)
 	if $$$ISERR(sc) quit sc
-	do ##class(HGuard.Humidity.Clock).Reset()
+	do ##class(HGuard.Humidity.Clock).Reset(site)
 	quit $$$OK
 }
 
@@ -110,6 +112,8 @@ ClassMethod Decision(uid As %String) As %Status
 	if '$isobject(body) || '$listfind($listbuild("A", "B", "C"), body.option) quit ..Fail(..#HTTP400BADREQUEST, "Send {""option"":""A""} (A, B or C) and an optional comment")
 	set issue = ##class(HGuard.Humidity.Analysis).Issue(uid)
 	if issue.uid = "" quit ..Fail(..#HTTP404NOTFOUND, "No SCO issue "_uid)
+	// a visitor answers for the own warehouse only
+	if ##class(HGuard.Humidity.Windows).Get(issue.impactedObjectId).locationId '= ..Site() quit ..Fail(..#HTTP404NOTFOUND, "SCO issue "_uid_" belongs to another warehouse")
 	set comment = $select(body.comment '= "":body.comment, 1:"Option "_body.option_" chosen on the Humidity Guard page by "_$username)
 	// the BPL carries out the decision; it records who decided in the audit trail from this note
 	set note = ##class(HGuard.Humidity.IssueNote).For(uid)
@@ -120,7 +124,7 @@ ClassMethod Decision(uid As %String) As %Status
 	set answer = message
 	try { set answer = {}.%FromJSON(message) } catch {}
 	if code = 200 quit ..Reply({"issue":(uid), "option":(body.option), "sco":(answer)})
-	if code = 400 quit ..Fail("409 Conflict", "SCO did not accept the answer yet: "_message_" SCO registers the workflow task with its per-minute task; try again in a minute.")
+	if code = 400 quit ..Fail("409 Conflict", "SCO did not accept the answer yet: "_message_" Try again in a few seconds.")
 	quit ..Fail("502 Bad Gateway", "SCO answered HTTP "_code_": "_message)
 }
 
@@ -137,14 +141,13 @@ ClassMethod MoveLot(uid As %String) As %Status
 	set context = {"who":($username), "channel":"Humidity Guard page", "reason":($extract($zstrip(body.reason, "<>W"), 1, 1000))}
 	set sc = ##class(HGuard.Audit.Trail).Change("ProductInventory", uid, "storageZone", body.zone, "api", context, .result)
 	if $$$ISERR(sc) quit ..Fail("502 Bad Gateway", $system.Status.GetErrorText(sc))
-	quit ..Reply({"lot":(uid), "change":(result), "history":(##class(HGuard.Audit.Trail).Changes({"object":"ProductInventory", "uid":(uid)}, 20))})
+	quit ..Reply({"lot":(uid), "change":(result), "history":(##class(HGuard.Audit.Trail).Changes({"site":(site), "object":"ProductInventory", "uid":(uid)}, 20))})
 }
 
 /// Everything the page shows, in one object.
-ClassMethod Snapshot() As %DynamicObject
+ClassMethod Snapshot(site As %String = {..Site()}) As %DynamicObject
 {
-	set site = ..Site()
-	set out = {"site":(..SiteInfo(site)), "clock":(##class(HGuard.Humidity.Clock).Describe())}
+	set out = {"site":(..SiteInfo(site)), "clock":(##class(HGuard.Humidity.Clock).Describe(site))}
 	set outlook = ##class(HGuard.Humidity.Outlook).Get(site)
 	set out.outlook = outlook
 	// the damp window under way or next, and the live picture of the lots at risk
@@ -157,16 +160,18 @@ ClassMethod Snapshot() As %DynamicObject
 	set out.assessment = ##class(HGuard.Humidity.Analysis).Assess(window)
 	set out.zones = ..Zones(site)
 	set out.movedForDamp = ##class(HGuard.Humidity.Analysis).MovedLots(site)
-	set out.issue = ..CurrentIssue()
-	set out.issues = ..RecentIssues(6)
-	set out.kpis = {"HGuardDampWindowAhead":(..KpiValue("HGuardDampWindowAhead")), "HGuardDampHoursAhead":(..KpiValue("HGuardDampHoursAhead"))}
+	set out.issue = ..CurrentIssue(site)
+	set out.issues = ..RecentIssues(6, site)
+	// a visitor's copy has no readings of its own, so the KPI that counts damp hours says nothing about it
+	set copy = ##class(HGuard.Visitor.Warehouse).Number(site)
+	set out.kpis = {"HGuardDampWindowAhead":(..KpiValue("HGuardDampWindowAhead", site)), "HGuardDampHoursAhead":($select(copy:"", 1:..KpiValue("HGuardDampHoursAhead", site)))}
 	quit out
 }
 
-/// The most recent issue of the damp-window KPI, with SCO's analysis, the workflow task and our note.
-ClassMethod CurrentIssue() As %DynamicObject
+/// The most recent issue of the damp-window KPI for a warehouse, with SCO's analysis, the workflow task and our note.
+ClassMethod CurrentIssue(site As %String = {..Site()}) As %DynamicObject
 {
-	set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT TOP 1 uid FROM SC_Data.Issue WHERE triggerObjectId = ? ORDER BY ID DESC", ..#KPI)
+	set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT TOP 1 uid FROM SC_Data.Issue WHERE triggerObjectId = ? AND impactedObjectId IN (SELECT uid FROM SC_Data.HumidityWindow WHERE locationId = ?) ORDER BY ID DESC", ..#KPI, site)
 	if (rs.%SQLCODE < 0) || 'rs.%Next() quit {}
 	set uid = rs.uid
 	set code = ##class(HGuard.Util.SCORest).Call("GET", ##class(HGuard.Util.SCORest).Prefix()_"/scdata/v1/issues/"_uid, , .body, .error)
@@ -178,10 +183,10 @@ ClassMethod CurrentIssue() As %DynamicObject
 	quit issue
 }
 
-ClassMethod RecentIssues(count As %Integer) As %DynamicArray
+ClassMethod RecentIssues(count As %Integer, site As %String = {..Site()}) As %DynamicArray
 {
 	set out = []
-	set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT TOP "_(+count)_" uid, impactedObjectId, status, resolutionType, severity, urgency, recordCreatedTime, lastUpdatedTime FROM SC_Data.Issue WHERE triggerObjectId = ? ORDER BY ID DESC", ..#KPI)
+	set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT TOP "_(+count)_" uid, impactedObjectId, status, resolutionType, severity, urgency, recordCreatedTime, lastUpdatedTime FROM SC_Data.Issue WHERE triggerObjectId = ? AND impactedObjectId IN (SELECT uid FROM SC_Data.HumidityWindow WHERE locationId = ?) ORDER BY ID DESC", ..#KPI, site)
 	while rs.%Next() {
 		do out.%Push({"uid":(rs.uid), "window":(rs.impactedObjectId), "status":(rs.status), "resolutionType":(rs.resolutionType), "severity":(rs.severity), "urgency":(rs.urgency), "created":(rs.recordCreatedTime), "updated":(rs.lastUpdatedTime)})
 	}
@@ -203,26 +208,29 @@ ClassMethod Zones(site As %String) As %DynamicArray
 	quit zones
 }
 
+/// The warehouse; <var>copy</var> is the number of a visitor's copy, 0 for the original.
 ClassMethod SiteInfo(site As %String) As %DynamicObject
 {
+	set copy = ##class(HGuard.Visitor.Warehouse).Number(site)
 	set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid, name, city, stateProvince, latitude, longitude FROM SC_Data.Location WHERE uid = ?", site)
-	if (rs.%SQLCODE < 0) || 'rs.%Next() quit {"uid":(site)}
-	quit {"uid":(rs.uid), "name":(rs.name), "city":(rs.city), "state":(rs.stateProvince), "latitude":(rs.latitude), "longitude":(rs.longitude)}
+	if (rs.%SQLCODE < 0) || 'rs.%Next() quit {"uid":(site), "copy":(copy)}
+	quit {"uid":(rs.uid), "copy":(copy), "shared":('copy && (##class(HGuard.Visitor.Warehouse).Visitor() '= "")), "name":(rs.name), "city":(rs.city), "state":(rs.stateProvince), "latitude":(rs.latitude), "longitude":(rs.longitude)}
 }
 
-/// A Business KPI value through SCO's Analytics API ("" when it cannot be read).
-ClassMethod KpiValue(name As %String) As %String
+/// The value of a Business KPI for a warehouse, through SCO's Analytics API ("" when it cannot be read).
+ClassMethod KpiValue(name As %String, site As %String = {..Site()}) As %String
 {
-	set code = ##class(HGuard.Util.SCORest).Call("GET", ##class(HGuard.Util.SCORest).Prefix()_"/scbi/v1/kpi/values/"_name, , .body, .error)
+	set code = ##class(HGuard.Util.SCORest).Call("GET", ##class(HGuard.Util.SCORest).Prefix()_"/scbi/v1/kpi/values/"_name_"?kpiFilter=(site,"_site_")", , .body, .error)
 	if code '= 200 quit ""
 	set value = ""
 	try { set value = {}.%FromJSON(body).values.%Get(0).value } catch {}
 	quit value
 }
 
+/// The warehouse of this request: the only one, or the visitor's copy.
 ClassMethod Site() As %String
 {
-	quit ##class(HGuard.Setup).#SITE
+	quit ##class(HGuard.Visitor.Warehouse).Arrive()
 }
 
 }

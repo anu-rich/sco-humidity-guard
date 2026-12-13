@@ -78,7 +78,7 @@ ClassMethod Record(object As %String, uid As %String, field As %String, old As %
 	set c = ##class(HGuard.Audit.FieldChange).%New()
 	set c.ObjectName = object, c.ObjectId = uid, c.Field = field
 	set c.OldValue = $extract(old, 1, 1000), c.NewValue = $extract(new, 1, 1000)
-	set c.ChangedAt = $zdatetime($ztimestamp, 3), c.ClockAt = ##class(HGuard.Humidity.Clock).Now()
+	set c.ChangedAt = $zdatetime($ztimestamp, 3), c.ClockAt = ##class(HGuard.Humidity.Clock).Now(##class(HGuard.Visitor.Warehouse).SiteOf(uid))
 	set c.ChangedBy = context.who, c.Channel = context.channel, c.Reason = $extract(context.reason, 1, 2000)
 	set c.IssueUid = context.issue, c.Decision = context.decision, c.WindowUid = context.window, c.Detected = detected
 	$$$ThrowOnError(c.%Save())
@@ -150,18 +150,60 @@ ClassMethod Scan(Output detected As %Integer) As %Status
 	quit sc
 }
 
-/// Recent changes, newest first, as JSON. <var>filter</var> may hold object, uid, field, issue, and
-/// hideSetup (true leaves out the initial values written at setup).
+/// The records of a visitor's copy of the warehouse (<class>HGuard.Visitor.Warehouse</class>) as they are now, so that
+/// the scan does not take them for changes made elsewhere.
+ClassMethod Known(copy As %Integer)
+{
+	set watches = ##class(%SQL.Statement).%ExecDirect(, "SELECT ObjectName, Field FROM HGuard_Audit.Watch WHERE ObjectName IN ('Location', 'ProductInventory', 'SupplyShipment', 'SupplyShipmentLine')")
+	while watches.%Next() {
+		set object = watches.ObjectName, field = watches.Field
+		continue:'##class(HGuard.Audit.Watch).SqlNames(object, field, .table, .column)
+		set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid, "_column_" AS v FROM "_table_" WHERE uid LIKE ?", "%."_copy)
+		while rs.%Next() { set ^HGuard.AuditSnap(object, field, rs.%GetData(1)) = ..Clean(rs.%GetData(2)) }
+	}
+}
+
+/// A visitor's copy of the warehouse is gone: forget the last known values of its records.
+ClassMethod Forget(copy As %Integer)
+{
+	set object = ""
+	for {
+		set object = $order(^HGuard.AuditSnap(object))
+		quit:object=""
+		set field = ""
+		for {
+			set field = $order(^HGuard.AuditSnap(object, field))
+			quit:field=""
+			set uid = ""
+			for {
+				set uid = $order(^HGuard.AuditSnap(object, field, uid))
+				quit:uid=""
+				if ##class(HGuard.Visitor.Warehouse).Number(uid) = copy kill ^HGuard.AuditSnap(object, field, uid)
+			}
+		}
+	}
+}
+
+/// The condition that picks the entries of one warehouse: the records of a visitor's copy, or those that are in no
+/// copy; the products belong to all.
+ClassMethod Of(site As %String) As %String [ Private ]
+{
+	set copy = ##class(HGuard.Visitor.Warehouse).Number(site)
+	quit $select(copy:"(ObjectId LIKE '%."_copy_"' OR ObjectName = 'Product')", 1:"NOT (ObjectId %PATTERN '1.E1"".""1.9N')")
+}
+
+/// Recent changes, newest first, as JSON. <var>filter</var> may hold object, uid, field, issue, site (the
+/// warehouse, default the original), and hideSetup (true leaves out the initial values written at setup).
 ClassMethod Changes(filter As %DynamicObject = "", limit As %Integer = 50) As %DynamicArray
 {
 	if '$isobject(filter) set filter = {}
-	set where = "", args = 0
+	set where = " WHERE "_..Of(filter.site), args = 0
 	for key = "object:ObjectName", "uid:ObjectId", "field:Field", "issue:IssueUid" {
 		set value = filter.%Get($piece(key, ":", 1))
 		continue:value=""
-		set where = where_$select(where = "":" WHERE ", 1:" AND ")_$piece(key, ":", 2)_" = ?", args = args + 1, args(args) = value
+		set where = where_" AND "_$piece(key, ":", 2)_" = ?", args = args + 1, args(args) = value
 	}
-	if filter.hideSetup set where = where_$select(where = "":" WHERE ", 1:" AND ")_"Channel <> 'Setup'"
+	if filter.hideSetup set where = where_" AND Channel <> 'Setup'"
 	set limit = $select((limit > 0) && (limit <= 500):limit\1, 1:50)
 	set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT TOP "_limit_" ID FROM HGuard_Audit.FieldChange"_where_" ORDER BY ID DESC", args...)
 	set out = []
@@ -176,10 +218,10 @@ ClassMethod Changes(filter As %DynamicObject = "", limit As %Integer = 50) As %D
 	quit out
 }
 
-/// How many entries were written at setup (the initial values from the own dataset).
-ClassMethod SetupCount() As %Integer
+/// How many entries of a warehouse were written at setup (the initial values from the own dataset).
+ClassMethod SetupCount(site As %String = "") As %Integer
 {
-	set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS n FROM HGuard_Audit.FieldChange WHERE Channel = 'Setup'")
+	set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS n FROM HGuard_Audit.FieldChange WHERE Channel = 'Setup' AND "_..Of(site))
 	quit $select(rs.%Next():+rs.n, 1:0)
 }
 
@@ -188,7 +230,7 @@ ClassMethod SetupCount() As %Integer
 ClassMethod MovedForDamp(site As %String) As %DynamicArray
 {
 	set out = []
-	set sql = "SELECT ObjectId, ID FROM HGuard_Audit.FieldChange WHERE ObjectName = 'ProductInventory' AND Field = 'storageZone' ORDER BY ID DESC"
+	set sql = "SELECT ObjectId, ID FROM HGuard_Audit.FieldChange WHERE ObjectName = 'ProductInventory' AND Field = 'storageZone' AND "_..Of(site)_" ORDER BY ID DESC"
 	set rs = ##class(%SQL.Statement).%ExecDirect(, sql)
 	while rs.%Next() {
 		continue:$data(latest(rs.ObjectId))

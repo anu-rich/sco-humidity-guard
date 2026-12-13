@@ -29,12 +29,13 @@ ClassMethod Changes() As %Status
 {
 	set sc = ##class(HGuard.Audit.Trail).Scan(.detected)
 	if $$$ISERR(sc) quit ..Fail(..#HTTP500INTERNALSERVERERROR, $system.Status.GetErrorText(sc))
-	set filter = {"object":(..Param("object")), "uid":(..Param("uid")), "field":(..Param("field")), "issue":(..Param("issue"))}
+	set site = ##class(HGuard.Visitor.Warehouse).Site()
+	set filter = {"site":(site), "object":(..Param("object")), "uid":(..Param("uid")), "field":(..Param("field")), "issue":(..Param("issue"))}
 	do filter.%Set("hideSetup", (..Param("hideSetup") = 1) || (..Param("hideSetup") = "true"), "boolean")
 	set limit = ..Param("limit")
 	if (limit '= "") && (limit '? 1.3N) quit ..Fail(..#HTTP400BADREQUEST, "limit must be a whole number from 1 to 500")
 	set changes = ##class(HGuard.Audit.Trail).Changes(filter, $select(limit = "":50, 1:+limit))
-	quit ..Reply({"changes":(changes), "count":(changes.%Size()), "detectedNow":(detected), "setupEntries":(##class(HGuard.Audit.Trail).SetupCount()), "fields":(##class(HGuard.Audit.Watch).List())})
+	quit ..Reply({"changes":(changes), "count":(changes.%Size()), "detectedNow":(detected), "setupEntries":(##class(HGuard.Audit.Trail).SetupCount(site)), "fields":(##class(HGuard.Audit.Watch).List())})
 }
 
 ClassMethod Fields() As %Status

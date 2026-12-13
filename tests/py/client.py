@@ -19,12 +19,14 @@ API = APP + '/api/v1'
 SCO = BASE + '/api/SC'
 
 
-def call(method, url, body=None, auth=True, password=None):
-    """Return (status, headers, parsed JSON or text)."""
+def call(method, url, body=None, auth=True, password=None, visitor=None):
+    """Return (status, headers, parsed JSON or text). visitor is a browser's id, as the page sends it."""
     data = json.dumps(body).encode() if body is not None else None
     request = urllib.request.Request(url, data=data, method=method)
     if data is not None:
         request.add_header('Content-Type', 'application/json')
+    if visitor:
+        request.add_header('X-Humidity-Guard-Visitor', visitor)
     if auth:
         token = base64.b64encode(f'{USER}:{password or PASSWORD}'.encode()).decode()
         request.add_header('Authorization', 'Basic ' + token)

@@ -49,11 +49,14 @@ ClassMethod Update(site As %String, now As %String, outlook As %DynamicObject, s
 			set w.uid = "HW-"_site_"-"_$translate($extract(current.start, 1, 13), "-:", "")_"-"_$increment(^HGuard.State("window"))
 			set w.locationId = site, w.firstSeenAt = ##class(HGuard.Humidity.Clock).ToOdbc(now), w.episode = ..Episode()
 		}
+		set before = $listbuild(w.windowStart, w.windowEnd, +w.hours, +w.peakRelativeHumidity, w.status)
 		set w.windowStart = ##class(HGuard.Humidity.Clock).ToOdbc(current.start)
 		set w.windowEnd = ##class(HGuard.Humidity.Clock).ToOdbc(current.end)
 		set w.hours = current.hours, w.peakRelativeHumidity = current.peak, w.status = status, w.source = source
 		set w.lastSeenAt = ##class(HGuard.Humidity.Clock).ToOdbc(now)
 		$$$ThrowOnError(w.%Save())
+		// the clock alone (lastSeenAt) is no news for SCO
+		if before '= $listbuild(w.windowStart, w.windowEnd, +w.hours, +w.peakRelativeHumidity, w.status) do ##class(HGuard.SCO.Task).Changed(w.%Id(), w.uid)
 		set currentUid = w.uid
 	}
 	for i = 1:1:open {
@@ -62,6 +65,7 @@ ClassMethod Update(site As %String, now As %String, outlook As %DynamicObject, s
 		continue:'$isobject(w)
 		set w.status = $select((now ]] $list(open(i), 4)) || (now = $list(open(i), 4)):"Passed", 1:"Dropped")
 		$$$ThrowOnError(w.%Save())
+		do ##class(HGuard.SCO.Task).Changed(w.%Id(), w.uid)
 	}
 	quit currentUid
 }
@@ -76,6 +80,7 @@ ClassMethod ResetSite(site As %String) As %Status
 		set w.status = "Reset"
 		set sc = w.%Save()
 		if $$$ISERR(sc) quit
+		do ##class(HGuard.SCO.Task).Changed(w.%Id(), w.uid)
 	}
 	set ^HGuard.Config("humidity", "episode") = ..Episode() + 1
 	quit $$$OK

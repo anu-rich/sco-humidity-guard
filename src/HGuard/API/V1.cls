@@ -39,6 +39,8 @@ ClassMethod Health() As %Status
 	set ready = $get(^HGuard.State("ready"))
 	set startup = {"finishedAt":(ready)}
 	do startup.%Set("ready", ready '= "", "boolean")
+	// visitors with a warehouse of their own (setting VISITORS): how many SCO keeps at most, and how many there are
+	set visitors = {"limit":(##class(HGuard.Visitor.Warehouse).Limit()), "copies":(##class(HGuard.Visitor.Warehouse).Count())}
 	set reply = {
 		"status":"ok",
 		"application":(##class(HGuard.Setup).#APPNAME),
@@ -47,6 +49,7 @@ ClassMethod Health() As %Status
 		"asOf":(##class(HGuard.AsOf).Date()),
 		"dataset":(dataset),
 		"startup":(startup),
+		"visitors":(visitors),
 		"ipm":(##class(HGuard.Setup).IPMState())
 	}
 	quit ..Reply(reply)
@@ -94,8 +97,8 @@ ClassMethod InventoryExpiry() As %Status
 		do lots.%Set(s, 0, "number")
 		do units.%Set(s, 0, "number")
 	}
-	set sql = "SELECT HGuard.AsOfExpiryStatus(expirationDate, ?) AS expiryStatus, quantity FROM SC_Data.ProductInventory WHERE quantity > 0"
-	set rs = ##class(%SQL.Statement).%ExecDirect(, sql, asOf)
+	set sql = "SELECT HGuard.AsOfExpiryStatus(expirationDate, ?) AS expiryStatus, quantity FROM SC_Data.ProductInventory WHERE quantity > 0 AND siteLocationId = ?"
+	set rs = ##class(%SQL.Statement).%ExecDirect(, sql, asOf, ##class(HGuard.Setup).#SITE)
 	if rs.%SQLCODE < 0 quit ..Fail(..#HTTP500INTERNALSERVERERROR, rs.%Message)
 	while rs.%Next() {
 		set s = rs.%Get("expiryStatus")
