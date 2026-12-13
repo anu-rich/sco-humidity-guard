@@ -67,8 +67,9 @@ all three moments and saves the `.pbix`. It opens that file again and then
 - takes the pictures above.
 
 The Windows machine cannot run the Linux containers, so it gets the recorded answers of the installation at `http://localhost:52773`,
-behind the same login. The refresh from the online demo was tried twice on such a machine, on 12 December 2026, while the demo stood at
-Sunday, 22:00, before the decision: 1,771 figures equal both times. The line at the bottom of each page says where the data in the file
-came from.
+behind the same login. The refresh from the online demo was checked three times: twice on such a machine on
+12 December 2026, and once by the workflow on 13 December ([run](https://github.com/anu-rich/sco-humidity-guard/actions/runs/49081671265)).
+Each time the demo stood at Sunday, 22:00, before the decision, and all 1,771 figures were equal. The line at the bottom of each page says
+where the data in the file came from.
 
 The report was written as text by an AI coding agent (Claude, Anthropic), like the rest of this repository.
