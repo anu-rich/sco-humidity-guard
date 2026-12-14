@@ -641,6 +641,7 @@ function loop() {
 // ---- what people click ------------------------------------------------------------------------------------------
 
 function act(work) {
+  clearTimeout(timer); // the page's own refresh must not overtake the click's answer
   document.body.classList.add('busy');
   clearError();
   return work().catch((e) => showError(e, true)).then(() => { document.body.classList.remove('busy'); loop(); });

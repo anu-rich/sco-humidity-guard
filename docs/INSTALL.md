@@ -27,7 +27,7 @@ again. On 12 December 2026 it told the same story: damp air from Monday 14 Decem
 ## Addresses
 
 Log in as `superuser` with password `SYS`, the Community Edition's default. This one login also plays the night shift lead.
-CI asks every address of this table after every install.
+CI asks every address of this table with every push to `main`.
 
 <!-- ci:urls -->
 | What | URL |

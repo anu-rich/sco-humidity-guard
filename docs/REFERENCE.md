@@ -153,7 +153,7 @@ python3 -m unittest discover -s tests/py -p test_visitors.py -v
 <!-- /ci:visitors -->
 
 The first command starts SCO afresh with at most three such warehouses, the second lets visitors play in them at the same time;
-CI runs both after every install.
+CI runs both with every push to `main`.
 
 - **A copy in SCO.** When a browser opens the page for the first time, `HGuard.Visitor.Warehouse` copies the location, its 120
   lots and the supplier deliveries due in the replayed night. A copied record has the uid of the original with a dot and a
@@ -390,6 +390,8 @@ docs/                  the long tour, install and tests, build notes, this file;
   [intersystems-community/sco-workbench](https://github.com/intersystems-community/sco-workbench), commit `552b3cc`, files
   `backend/src/util/sc-data-mapping.ts` and `backend/src/iris/sc-data-load-ops.ts`, MIT licence, Copyright (c) 2026
   InterSystems Corporation (`python/LICENSE-sco-workbench`); the header of each file lists the adapted parts.
+- `HGuard.SCO.Task` finds out whether SCO's task is running by its job number in `%SYS.Task` and then `^$JOB`. The same repository does it
+  that way too (`backend/src/process/system-classes-ai.ts`); the code here was written for this entry.
 - Images: `containers.intersystems.com/intersystems/supplychainorchestrator-community:2026.1-1.7.3` and
   `containers.intersystems.com/intersystems/webgateway:2026.1`, pulled from the InterSystems Container Registry, and
   `python:3.13-alpine` from Docker Hub for the weather mock, pulled when you build; nothing from the SCO image is

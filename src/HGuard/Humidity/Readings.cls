@@ -15,8 +15,22 @@ Parameter DTL = "HGuard.Weather.PointToReading";
 /// <var>indoor</var> are dynamic arrays of points (see python/hguard_weather.py and hguard_indoor.py).
 /// Outdoor values before the clock hour are "observed", the others "forecast"; the second source is
 /// "compare"; indoor values are always "model" (modelled, not measured; isForecast tells past from
-/// future). Returns the number of readings written.
+/// future). Returns the number of readings written. Nobody reads them before all are there (<method>Rows</method>).
 ClassMethod Replace(site As %String, now As %String, runId As %String, outdoor As %DynamicArray, source As %String, compare As %DynamicArray, indoor As %DynamicArray) As %Integer
+{
+	lock +^HGuard.State("readings"):30
+	if '$test $$$ThrowStatus($$$ERROR($$$GeneralError, "The readings are still being read by another process"))
+	set count = 0, problem = ""
+	try {
+		set count = ..Rewrite(site, now, runId, outdoor, source, compare, indoor)
+	} catch problem {
+	}
+	lock -^HGuard.State("readings")
+	if $isobject(problem) throw problem
+	quit count
+}
+
+ClassMethod Rewrite(site As %String, now As %String, runId As %String, outdoor As %DynamicArray, source As %String, compare As %DynamicArray, indoor As %DynamicArray) As %Integer [ Private ]
 {
 	set rs = ##class(%SQL.Statement).%ExecDirect(, "DELETE FROM SC_Data.HumidityReading WHERE locationId = ?", site)
 	if rs.%SQLCODE < 0 $$$ThrowStatus($$$ERROR($$$GeneralError, "DELETE readings: SQLCODE "_rs.%SQLCODE_" "_rs.%Message))
@@ -57,21 +71,40 @@ ClassMethod Write(site As %String, zone As %String, p As %DynamicObject, kind As
 	quit 1
 }
 
+/// The rows of a query on the readings, each a list of its columns, while no poll is rewriting them: a visitor's copy of the
+/// warehouse is worked out in another process than the original's poll, and half a night has no damp air in it.
+ClassMethod Rows(Output rows, sql As %String, args...) As %Integer [ Private ]
+{
+	kill rows
+	set n = 0, problem = ""
+	lock +^HGuard.State("readings")#"S":30
+	try {
+		set rs = ##class(%SQL.Statement).%ExecDirect(, sql, args...)
+		while (rs.%SQLCODE >= 0) && rs.%Next() {
+			set n = n + 1, rows(n) = ""
+			for i = 1:1:rs.%ResultColumnCount { set $list(rows(n), i) = rs.%GetData(i) }
+		}
+	} catch problem {
+	}
+	lock -^HGuard.State("readings")#"S"
+	if $isobject(problem) throw problem
+	quit n
+}
+
 /// Hourly series of a site for the page: outdoor (by kind) and each zone, between two UTC hours.
 ClassMethod Series(site As %String, from As %String, to As %String) As %DynamicObject
 {
 	set out = {"outdoor":[], "compare":[], "zones":{}}
 	set sql = "SELECT zoneId, kind, observedAt, relativeHumidity, doorOpenShare FROM SC_Data.HumidityReading WHERE locationId = ? AND observedAt >= ? AND observedAt < ? ORDER BY zoneId, observedAt"
-	set rs = ##class(%SQL.Statement).%ExecDirect(, sql, ##class(HGuard.Visitor.Warehouse).Original(site), ##class(HGuard.Humidity.Clock).ToOdbc(from), ##class(HGuard.Humidity.Clock).ToOdbc(to))
-	if rs.%SQLCODE < 0 quit out
-	while rs.%Next() {
-		set t = ..ToUtc(rs.observedAt), kind = rs.kind, zone = rs.zoneId
-		set item = {"time":(t), "rh":(+rs.relativeHumidity), "kind":(kind)}
+	set n = ..Rows(.rows, sql, ##class(HGuard.Visitor.Warehouse).Original(site), ##class(HGuard.Humidity.Clock).ToOdbc(from), ##class(HGuard.Humidity.Clock).ToOdbc(to))
+	for i = 1:1:n {
+		set $listbuild(zone, kind, observed, humidity, doors) = rows(i)
+		set item = {"time":(..ToUtc(observed)), "rh":(+humidity), "kind":(kind)}
 		if zone = "" {
 			if kind = "compare" { do out.compare.%Push(item) } else { do out.outdoor.%Push(item) }
 		} else {
 			if 'out.zones.%IsDefined(zone) do out.zones.%Set(zone, [])
-			do item.%Set("doorShare", +rs.doorOpenShare, "number")
+			do item.%Set("doorShare", +doors, "number")
 			do out.zones.%Get(zone).%Push(item)
 		}
 	}
@@ -83,9 +116,11 @@ ClassMethod Outdoor(site As %String, from As %String, to As %String) As %Dynamic
 {
 	set out = []
 	set sql = "SELECT observedAt, relativeHumidity FROM SC_Data.HumidityReading WHERE locationId = ? AND kind IN ('observed', 'forecast') AND observedAt >= ? AND observedAt < ? ORDER BY observedAt"
-	set rs = ##class(%SQL.Statement).%ExecDirect(, sql, ##class(HGuard.Visitor.Warehouse).Original(site), ##class(HGuard.Humidity.Clock).ToOdbc(from), ##class(HGuard.Humidity.Clock).ToOdbc(to))
-	if rs.%SQLCODE < 0 quit out
-	while rs.%Next() { do out.%Push({"time":(..ToUtc(rs.observedAt)), "rh":(+rs.relativeHumidity)}) }
+	set n = ..Rows(.rows, sql, ##class(HGuard.Visitor.Warehouse).Original(site), ##class(HGuard.Humidity.Clock).ToOdbc(from), ##class(HGuard.Humidity.Clock).ToOdbc(to))
+	for i = 1:1:n {
+		set $listbuild(observed, humidity) = rows(i)
+		do out.%Push({"time":(..ToUtc(observed)), "rh":(+humidity)})
+	}
 	quit out
 }
 
@@ -94,10 +129,10 @@ ClassMethod Indoor(site As %String, from As %String, to As %String) As %DynamicA
 {
 	set out = []
 	set sql = "SELECT zoneId, observedAt, relativeHumidity, doorOpenShare FROM SC_Data.HumidityReading WHERE locationId = ? AND kind = 'model' AND observedAt >= ? AND observedAt < ?"
-	set rs = ##class(%SQL.Statement).%ExecDirect(, sql, ##class(HGuard.Visitor.Warehouse).Original(site), ##class(HGuard.Humidity.Clock).ToOdbc(from), ##class(HGuard.Humidity.Clock).ToOdbc(to))
-	if rs.%SQLCODE < 0 quit out
-	while rs.%Next() {
-		do out.%Push({"zoneId":(rs.zoneId), "time":(..ToUtc(rs.observedAt)), "rh":(+rs.relativeHumidity), "doorShare":(+rs.doorOpenShare)})
+	set n = ..Rows(.rows, sql, ##class(HGuard.Visitor.Warehouse).Original(site), ##class(HGuard.Humidity.Clock).ToOdbc(from), ##class(HGuard.Humidity.Clock).ToOdbc(to))
+	for i = 1:1:n {
+		set $listbuild(zone, observed, humidity, doors) = rows(i)
+		do out.%Push({"zoneId":(zone), "time":(..ToUtc(observed)), "rh":(+humidity), "doorShare":(+doors)})
 	}
 	quit out
 }

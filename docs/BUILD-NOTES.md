@@ -1,6 +1,6 @@
 # How this was built
 
-This entry was written by AI coding agents (Claude, Anthropic) working for the repository owner, who agreed to enter it in the contest and to publish it. Because an AI wrote it, nothing here should be taken on trust: the figures on the page are recomputed in CI from the raw data by a separate program, the install runs from the README on a clean machine with every push to `main`, and separate review agents have checked the origin of the code up to version 1.2.0.
+This entry was written by AI coding agents (Claude, Anthropic) working for the repository owner, who agreed to enter it in the contest and to publish it. Because an AI wrote it, nothing here should be taken on trust: the figures on the page are recomputed in CI from the raw data by a separate program, the install runs from the README on a clean machine with every push to `main`, and separate review agents have checked the origin of the code up to version 1.3.0.
 
 ## What went wrong and how it was solved
 

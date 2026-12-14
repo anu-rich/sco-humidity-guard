@@ -23,9 +23,11 @@ Class HGuard.Visitor.Warehouse
 /// Seconds without a click after which a visitor's copy may go to a newcomer.
 Parameter AWAY = 600;
 
-/// How many copies SCO keeps at most; 0: everybody shares the one warehouse. Only the replay has copies.
+/// How many copies SCO keeps at most; 0: everybody shares the one warehouse. Only the replay has copies, and none is made
+/// before the start work is done: without the first readings it would be a night without damp air.
 ClassMethod Limit() As %Integer
 {
+	if '$data(^HGuard.State("ready")) quit 0
 	quit $select(##class(HGuard.Humidity.Clock).Mode() = "replay":+$get(^HGuard.Config("visitors")), 1:0)
 }
 
@@ -240,6 +242,8 @@ ClassMethod Keep(limit As %Integer, away As %Integer = 0)
 ClassMethod Remove(copy As %Integer)
 {
 	set site = ##class(HGuard.Setup).#SITE_"."_copy, id = $listget($get(^HGuard.State("copy", copy)), 1), like = "%."_copy
+	// first of all it no longer belongs to its visitor: who comes back now gets a new one, not a half-removed one
+	if (id '= "") && ($get(^HGuard.State("visitor", id)) = copy) kill ^HGuard.State("visitor", id)
 	do ##class(HGuard.Humidity.Windows).ResetSite(site)
 	lock +^HGuard.AuditSnap:30
 	for table = "SC_Data.SupplyShipmentLine", "SC_Data.SupplyShipment", "SC_Data.ProductInventory", "SC_Data.Location", "HGuard_Audit.FieldChange" {
@@ -250,7 +254,6 @@ ClassMethod Remove(copy As %Integer)
 	do ##class(%SQL.Statement).%ExecDirect(, "DELETE FROM HGuard_Humidity.Outlook WHERE SiteId = ?", site)
 	do ##class(HGuard.Audit.Trail).Forget(copy)
 	lock -^HGuard.AuditSnap
-	if (id '= "") && ($get(^HGuard.State("visitor", id)) = copy) kill ^HGuard.State("visitor", id)
 	kill ^HGuard.State("copy", copy)
 }
 
