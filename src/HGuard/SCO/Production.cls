@@ -100,8 +100,9 @@ ClassMethod Ensure(Output log As %String) As %Status
 			set added = added + 1, log = log_itemName_"; "
 		}
 		if ..Quicken(production) set added = added + 1, log = log_"a new analysis every "_..#ANALYSISTIMER_" s; "
-		if added {
-			$$$ThrowOnError(production.%Save())
+		if added $$$ThrowOnError(production.%Save())
+		// also when an earlier try was cut short after it had saved the items and before it applied them
+		if added || ((state = 1) && ##class(Ens.Director).ProductionNeedsUpdate()) {
 			if state = 1 {
 				$$$ThrowOnError(##class(Ens.Director).UpdateProduction(60))
 			} else {

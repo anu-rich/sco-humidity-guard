@@ -138,6 +138,7 @@ ClassMethod AfterStart() As %Status
 		if '..IPMState().registered write "WARNING: the module ", ..#APPNAME, " is NOT registered with IPM in this image (the build compiled the sources directly).", !
 		do ..Step("SCO REST API through "_##class(HGuard.Util.SCORest).Base(), ##class(HGuard.Util.SCORest).WaitReady(300, .version), 1)
 		write "  SCO backend version ", version, !
+		do ..Night()
 		do ..Step("Humidity mode "_..ApplyMode(), $$$OK, 1)
 		set log = ""
 		do ..Step("SCO data model extended", ##class(HGuard.SCO.Model).Extend(.log), 1)
@@ -166,6 +167,22 @@ ClassMethod AfterStart() As %Status
 		write "After start FAILED: ", $system.Status.GetErrorText(sc), !
 	}
 	quit sc
+}
+
+/// The night to replay, worked out by Embedded Python (<class>HGuard.Humidity.Clock</class> Timeline) in a process of its
+/// own. The start hook's process would otherwise load Python only for this and then compile classes for seconds, and IRIS
+/// crashed it in about one start of 170.
+ClassMethod Night() [ Private ]
+{
+	set asOf = ##class(HGuard.AsOf).Date()
+	for try = 1:1:5 {
+		quit:$data(^HGuard.Config("humidity", "timeline", asOf))
+		job ##class(HGuard.Humidity.Clock).Timeline()::5
+		for i = 1:1:50 {
+			quit:$data(^HGuard.Config("humidity", "timeline", asOf))
+			hang 0.1
+		}
+	}
 }
 
 /// Run the ObjectScript unit tests (tests/HGuard/Test/*.cls) and print a summary.

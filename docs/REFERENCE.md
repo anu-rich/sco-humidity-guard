@@ -94,7 +94,7 @@ Details behind the [README](../README.md), for people who read or reuse the code
    file cannot be fetched or does not match, the build stops and says which and why), loads it into SCO, loads the
    warehouse zones, builds the cubes, and creates the shift lead's workflow role, the TLS client for the weather
    services and the audit trail's watch list.
-3. **Container start.** Once SCO's REST API answers, a start hook extends SCO's data model (custom objects
+3. **Container start.** Once SCO's REST API answers, a start hook (`docker/after-start.sh`, with more tries if it does not finish) extends SCO's data model (custom objects
    `HumidityReading` and `HumidityWindow`, custom attributes on `Product`, `ProductInventory` and
    `SupplyShipmentLine`), fills them from the own dataset (each value recorded in the audit trail), compiles the
    classes that use them, adds the Humidity Guard hosts to the SCO production, runs the first humidity poll, and
@@ -167,6 +167,10 @@ CI runs both after every install.
   storage). A request without it, for example from `curl` or Power BI, sees the original warehouse.
 - **When all places are taken.** A newcomer gets the place of the visitor whose last click was the longest ago, if that was
   more than ten minutes ago. Otherwise the newcomer shares the original warehouse, and the page says so.
+- **On a small server.** A copy needs little memory, but every connection of the Web Gateway is an IRIS process of 10 to 30 MiB,
+  and by default their number has no limit. For SCO in 1 GB, run Apache with a single process and limit the connections
+  (`Maximum_Server_Connections` in `CSP.ini`): 8 for the page, and 8 of their own for SCO's API under `/api`, which the page's
+  requests call. With that and 128 MB of global buffers, 20 visitors playing at once needed 780 MiB.
 
 ## The as-of date
 

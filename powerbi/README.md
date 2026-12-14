@@ -12,7 +12,8 @@ not yet: on Tuesday, 04:00, dock D1 passes the limit of cookies again.
 2. Open [`Humidity Guard.pbix`](Humidity%20Guard.pbix) with a double click. The data is in the file: no login, no SCO needed. It is
    the story after the night shift chose option A, racks A: Monday, 14 December, 06:00.
 3. *Home > Refresh > Data* reads the [online demo](https://humidity-guard.developer.iris-cloud.app/) again. The first time, Power BI asks
-   how to connect: choose *Anonymous*, then *Connect*. If that first refresh ends with an error, refresh once more.
+   how to connect: choose *Anonymous*, then *Connect*. If that first refresh ends with an error, refresh once more. You see the demo's
+   original warehouse on Sunday, 22:00, before the decision: visitors of the page play in copies of it.
 
 **Your own installation** (the three commands of the main README): press the arrow under *Home > Transform data*, choose *Edit
 parameters*, set `SCO address` to `http://localhost:52773`, `SCO user` to `superuser` and `SCO password` to `SYS`, press *OK*, then

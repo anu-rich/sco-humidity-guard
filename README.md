@@ -17,7 +17,7 @@ Humidity Guard goes deep into one of the contest's tasks, damp air. For Sam's wh
 
 ## Sam's Monday in 5 minutes
 
-Open the [online demo](https://humidity-guard.developer.iris-cloud.app/). You get a warehouse of your own in SCO: whatever you press, no other visitor sees it.
+Open the [online demo](https://humidity-guard.developer.iris-cloud.app/). You get a warehouse of your own in SCO: no other visitor moves your clock or takes your decision.
 
 1. **Sunday 22:00, the warning.** Damp air from Monday 01:00 to 11:00, peak 100 %. From 04:00, with the dock doors open, the staging lane D1 is modelled to reach 66 %; the limit for cookies is 60 %.
 2. **What is at risk.** Three lots: 2,960 Butter Sugar Cookies, 210 Gingerbread House Kits and 93 Gingerbread Cookies. Two deliveries due at 04:00: 304 House Kits and 130 Gingerbread Cookies.
