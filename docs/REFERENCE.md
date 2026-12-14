@@ -122,7 +122,7 @@ SC> do ##class(HGuard.Setup).AfterStart()
 - The weather mock is a container of its own (`docker/weather-mock`), which IPM does not start. When none answers at
   `weather-mock:8080` and `HUMIDITY_MODE` is not set, `AfterStart` takes live weather instead of the replayed night.
 - Two workflows check this in a fresh SCO container and then run the README's checks: `ipm-registry` with the package
-  on the community registry (for version 1.2.0: [run 49027273632](https://github.com/anu-rich/sco-humidity-guard/actions/runs/49027273632)),
+  on the community registry (for version 1.3.0: [run 49256270849](https://github.com/anu-rich/sco-humidity-guard/actions/runs/49256270849)),
   and `ipm-package` with the package built from the commit, on every push to `main`.
 
 ## Modes
